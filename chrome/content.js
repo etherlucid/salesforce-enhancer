@@ -1,6 +1,1376 @@
 (function () {
   'use strict';
 
+  /* @sfe-themes-start */
+(function (global) {
+  'use strict';
+
+  if (global.SFEThemes) return;
+
+  const THEME_SCHEMA_VERSION = 1;
+  const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+  function normalizeHex(hex, fallback = '#0176d3') {
+    if (!hex || typeof hex !== 'string') return fallback;
+    const s = hex.trim();
+    if (!HEX_RE.test(s)) return fallback;
+    if (s.length === 4) {
+      return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+    }
+    return s.toLowerCase();
+  }
+
+  function hexToRgb(hex) {
+    const clean = normalizeHex(hex, '#0176d3').slice(1);
+    const num = parseInt(clean, 16);
+    return {
+      r: (num >> 16) & 255,
+      g: (num >> 8) & 255,
+      b: num & 255
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+    return (
+      '#' +
+      [clamp(r), clamp(g), clamp(b)]
+        .map((v) => v.toString(16).padStart(2, '0'))
+        .join('')
+    );
+  }
+
+  function hexToRgba(hex, alpha = 1) {
+    const { r, g, b } = hexToRgb(hex);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function mixHex(hexA, hexB, weightB = 0.5) {
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
+    const w = Math.max(0, Math.min(1, weightB));
+    return rgbToHex(
+      a.r * (1 - w) + b.r * w,
+      a.g * (1 - w) + b.g * w,
+      a.b * (1 - w) + b.b * w
+    );
+  }
+
+  function getRelativeLuminance(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const lin = [r / 255, g / 255, b / 255].map((v) =>
+      v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+    );
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  }
+
+  function getContrastColor(hex) {
+    return getRelativeLuminance(hex) > 0.42 ? '#0f172a' : '#ffffff';
+  }
+
+  function getContrastRatio(hexA, hexB) {
+    const l1 = getRelativeLuminance(hexA);
+    const l2 = getRelativeLuminance(hexB);
+    const lighter = Math.max(l1, l2);
+    const darker = Math.min(l1, l2);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  /**
+   * Generate a harmonious full 8-token palette from just (mode, bg, accent).
+   */
+  function derivePaletteFromSeed(mode, bgHex, accentHex) {
+    const accent = normalizeHex(accentHex, '#0176d3');
+    if (mode === 'accent') {
+      return {
+        bg: '#f3f3f3',
+        surface: '#ffffff',
+        surfaceAlt: '#f8fafc',
+        border: '#dddbda',
+        text: '#181818',
+        textMuted: '#706e6b',
+        accent,
+        link: accent
+      };
+    }
+    const isDark = mode === 'dark';
+    const bg = normalizeHex(bgHex, isDark ? '#1e1e2e' : '#f5f2eb');
+    const surface = isDark ? mixHex(bg, '#ffffff', 0.055) : mixHex(bg, '#ffffff', 0.55);
+    const surfaceAlt = isDark ? mixHex(bg, '#ffffff', 0.1) : mixHex(bg, '#000000', 0.045);
+    const border = isDark ? mixHex(bg, '#ffffff', 0.18) : mixHex(bg, '#000000', 0.14);
+    const text = isDark ? mixHex('#ffffff', accent, 0.06) : mixHex('#14161a', bg, 0.08);
+    const textMuted = isDark ? mixHex(text, bg, 0.36) : mixHex(text, bg, 0.42);
+    const link = isDark ? mixHex(accent, '#ffffff', 0.12) : mixHex(accent, '#000000', 0.08);
+    return { bg, surface, surfaceAlt, border, text, textMuted, accent, link };
+  }
+
+  const BUILTIN_THEMES = [
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'salesforce-accent',
+      name: 'Classic Accent',
+      description: 'Keeps native Salesforce surfaces untouched while styling navigation and Console tab indicators.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'accent',
+      colors: {
+        bg: '#f3f3f3',
+        surface: '#ffffff',
+        surfaceAlt: '#f8fafc',
+        border: '#dddbda',
+        text: '#181818',
+        textMuted: '#706e6b',
+        accent: '#0176d3',
+        link: '#0176d3'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'catppuccin-mocha',
+      name: 'Catppuccin Mocha',
+      description: 'Soothing pastel dark palette with warm crust surfaces and lavender highlights.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'dark',
+      colors: {
+        bg: '#181825',
+        surface: '#1e1e2e',
+        surfaceAlt: '#313244',
+        border: '#45475a',
+        text: '#cdd6f4',
+        textMuted: '#a6adc8',
+        accent: '#cba6f7',
+        link: '#89b4fa'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'tokyo-night',
+      name: 'Tokyo Night',
+      description: 'Crisp deep-indigo dark palette inspired by neon downtown Tokyo.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'dark',
+      colors: {
+        bg: '#16161e',
+        surface: '#1a1b26',
+        surfaceAlt: '#24283b',
+        border: '#3b4261',
+        text: '#c0caf5',
+        textMuted: '#9aa5ce',
+        accent: '#7aa2f7',
+        link: '#7dcfff'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'gruvbox-dark',
+      name: 'Gruvbox Dark',
+      description: 'Retro warm dark palette with earthy contrast and bright orange accents.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'dark',
+      colors: {
+        bg: '#1d2021',
+        surface: '#282828',
+        surfaceAlt: '#3c3836',
+        border: '#504945',
+        text: '#ebdbb2',
+        textMuted: '#a89984',
+        accent: '#fe8019',
+        link: '#83a598'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'dracula',
+      name: 'Dracula',
+      description: 'High-contrast plum dark palette with vibrant purple and cyan highlights.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'dark',
+      colors: {
+        bg: '#1e1f29',
+        surface: '#282a36',
+        surfaceAlt: '#343746',
+        border: '#44475a',
+        text: '#f8f8f2',
+        textMuted: '#9ea8c7',
+        accent: '#bd93f9',
+        link: '#8be9fd'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'nord',
+      name: 'Nord',
+      description: 'Arctic bluish-slate dark palette designed for calm, distraction-free focus.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'dark',
+      colors: {
+        bg: '#242933',
+        surface: '#2e3440',
+        surfaceAlt: '#3b4252',
+        border: '#434c5e',
+        text: '#eceff4',
+        textMuted: '#aebacf',
+        accent: '#88c0d0',
+        link: '#81a1c1'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'one-dark',
+      name: 'One Dark',
+      description: 'Balanced graphite dark palette from Atom with clean sky-blue accents.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'dark',
+      colors: {
+        bg: '#1b1d23',
+        surface: '#282c34',
+        surfaceAlt: '#21252b',
+        border: '#3e4451',
+        text: '#abb2bf',
+        textMuted: '#848b98',
+        accent: '#61afef',
+        link: '#56b6c2'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'solarized-dark',
+      name: 'Solarized Dark',
+      description: 'Precision-contrasted deep teal dark palette by Ethan Schoonover.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'dark',
+      colors: {
+        bg: '#00212b',
+        surface: '#002b36',
+        surfaceAlt: '#073642',
+        border: '#164b58',
+        text: '#93a1a1',
+        textMuted: '#657b83',
+        accent: '#268bd2',
+        link: '#2aa198'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'gruvbox-light',
+      name: 'Gruvbox Light',
+      description: 'Warm parchment light palette that reduces glare during long sessions.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'light',
+      colors: {
+        bg: '#f2e5bc',
+        surface: '#fbf1c7',
+        surfaceAlt: '#ebdbb2',
+        border: '#d5c4a1',
+        text: '#3c3836',
+        textMuted: '#665c54',
+        accent: '#af3a03',
+        link: '#076678'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'solarized-light',
+      name: 'Solarized Light',
+      description: 'Soft cream daylight palette paired with teal and cobalt accents.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'light',
+      colors: {
+        bg: '#eee8d5',
+        surface: '#fdf6e3',
+        surfaceAlt: '#e6dfcb',
+        border: '#d3cbb7',
+        text: '#586e75',
+        textMuted: '#839496',
+        accent: '#2aa198',
+        link: '#268bd2'
+      }
+    },
+    {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id: 'rose-pine-dawn',
+      name: 'Rosé Pine Dawn',
+      description: 'Gentle sunlit paper palette with muted rose and pine highlights.',
+      author: 'Built-in',
+      builtin: true,
+      mode: 'light',
+      colors: {
+        bg: '#f2e9e1',
+        surface: '#faf4ed',
+        surfaceAlt: '#fffaf3',
+        border: '#dfdad9',
+        text: '#575279',
+        textMuted: '#797593',
+        accent: '#d7827e',
+        link: '#286983'
+      }
+    }
+  ];
+
+  const BUILTIN_BY_ID = new Map(BUILTIN_THEMES.map((t) => [t.id, t]));
+
+  function slugifyThemeId(str) {
+    const base = String(str || 'custom-theme')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+    return base || 'custom-theme';
+  }
+
+  /**
+   * Validate and normalize a user/imported theme definition (.sfe-theme.json).
+   * Throws a descriptive Error if strict=true and required fields are invalid.
+   */
+  function validateAndNormalizeTheme(raw, { strict = false, allowBuiltinOverride = false } = {}) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      if (strict) throw new Error('Theme must be a JSON object.');
+      return null;
+    }
+
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 60) : '';
+    if (!name) {
+      if (strict) throw new Error('Theme requires a non-empty "name".');
+      return null;
+    }
+
+    let id = typeof raw.id === 'string' && raw.id.trim() ? slugifyThemeId(raw.id) : slugifyThemeId(name);
+    if (!allowBuiltinOverride && BUILTIN_BY_ID.has(id)) {
+      id = `${id}-custom`;
+    }
+
+    const validModes = ['dark', 'light', 'accent'];
+    let mode = typeof raw.mode === 'string' ? raw.mode.toLowerCase().trim() : '';
+    if (!validModes.includes(mode)) {
+      if (raw.isDark === true) mode = 'dark';
+      else if (raw.isDark === false) mode = 'light';
+      else if (strict) throw new Error('Theme "mode" must be "dark", "light", or "accent".');
+      else mode = 'dark';
+    }
+
+    const rawColors = (raw.colors && typeof raw.colors === 'object') ? raw.colors : raw;
+    const accent = normalizeHex(rawColors.accent, '#0176d3');
+    if (strict && rawColors.accent && !HEX_RE.test(String(rawColors.accent).trim())) {
+      throw new Error(`Invalid hex color for "accent": ${rawColors.accent}`);
+    }
+
+    const defaults = derivePaletteFromSeed(mode, rawColors.bg, accent);
+    const colorKeys = ['bg', 'surface', 'surfaceAlt', 'border', 'text', 'textMuted', 'accent', 'link'];
+    const colors = {};
+    for (const key of colorKeys) {
+      const candidate = key === 'surfaceAlt' ? (rawColors.surfaceAlt || rawColors.surfaceHeader) : rawColors[key];
+      if (strict && candidate !== undefined && candidate !== null && candidate !== '' && !HEX_RE.test(String(candidate).trim())) {
+        throw new Error(`Invalid hex color for "${key}": ${candidate}`);
+      }
+      colors[key] = normalizeHex(candidate, defaults[key]);
+    }
+
+    return {
+      schemaVersion: THEME_SCHEMA_VERSION,
+      id,
+      name,
+      description: typeof raw.description === 'string' ? raw.description.trim().slice(0, 180) : '',
+      author: typeof raw.author === 'string' && raw.author.trim() ? raw.author.trim().slice(0, 48) : 'Custom',
+      builtin: false,
+      mode,
+      colors
+    };
+  }
+
+  /**
+   * Normalize the `themes` settings slice and seamlessly migrate legacy v1.4.x `theme` + `modules.theming`.
+   */
+  function normalizeThemesConfig(rawSettings) {
+    const raw = rawSettings && typeof rawSettings === 'object' ? rawSettings : {};
+    const rawThemes = raw.themes && typeof raw.themes === 'object' ? raw.themes : null;
+
+    // 1. Collect & deduplicate custom themes
+    const customThemes = [];
+    const seenIds = new Set();
+    if (rawThemes && Array.isArray(rawThemes.customThemes)) {
+      for (const item of rawThemes.customThemes) {
+        const norm = validateAndNormalizeTheme(item, { strict: false });
+        if (norm && !seenIds.has(norm.id)) {
+          seenIds.add(norm.id);
+          customThemes.push(norm);
+        }
+      }
+    }
+
+    let applyToNavigation = true;
+    if (rawThemes && rawThemes.applyToNavigation !== undefined) {
+      applyToNavigation = rawThemes.applyToNavigation !== false;
+    } else if (raw.theme && typeof raw.theme === 'object' && raw.theme.applyToNavigation !== undefined) {
+      applyToNavigation = raw.theme.applyToNavigation !== false;
+    } else if (raw.applyToSalesforce !== undefined) {
+      applyToNavigation = raw.applyToSalesforce !== false;
+    }
+
+    let activeThemeId = null;
+
+    if (rawThemes && 'activeThemeId' in rawThemes) {
+      const candidate = typeof rawThemes.activeThemeId === 'string' ? rawThemes.activeThemeId.trim() : null;
+      if (candidate && (BUILTIN_BY_ID.has(candidate) || seenIds.has(candidate))) {
+        activeThemeId = candidate;
+      }
+    } else {
+      // Seamless migration from legacy v1.4.x settings (`modules.theming` + `theme.preset` + `theme.customAccent`)
+      const legacyEnabled = raw.modules
+        ? !!raw.modules.theming
+        : raw.applyToSalesforce === false
+          ? false
+          : !!(raw.theme && raw.theme !== 'classic');
+      const legacyPreset =
+        raw.theme && typeof raw.theme === 'object' && raw.theme.preset
+          ? raw.theme.preset
+          : typeof raw.theme === 'string'
+            ? raw.theme
+            : 'classic';
+      const legacyCustomAccent =
+        (raw.theme && typeof raw.theme === 'object' && raw.theme.customAccent) || raw.accentColor || '#8b5cf6';
+
+      if (legacyPreset === 'custom' || (raw.theme && raw.theme.customAccent && raw.theme.customAccent !== '#8b5cf6')) {
+        const migratedAccent = normalizeHex(legacyCustomAccent, '#8b5cf6');
+        const migrated = validateAndNormalizeTheme({
+          id: 'custom-accent',
+          name: 'Custom Accent',
+          description: 'Migrated custom accent theme.',
+          mode: 'accent',
+          colors: derivePaletteFromSeed('accent', '#f3f3f3', migratedAccent)
+        });
+        if (migrated && !seenIds.has(migrated.id)) {
+          seenIds.add(migrated.id);
+          customThemes.unshift(migrated);
+        }
+        if (legacyEnabled && legacyPreset === 'custom') {
+          activeThemeId = 'custom-accent';
+        }
+      }
+
+      if (!activeThemeId && legacyEnabled) {
+        if (legacyPreset === 'classic') {
+          activeThemeId = 'salesforce-accent';
+        } else if (BUILTIN_BY_ID.has(legacyPreset)) {
+          activeThemeId = legacyPreset;
+        }
+      }
+    }
+
+    return {
+      activeThemeId,
+      applyToNavigation,
+      customThemes
+    };
+  }
+
+  function getAllThemes(settings) {
+    const cfg = settings && settings.themes ? settings.themes : normalizeThemesConfig(settings);
+    return [...BUILTIN_THEMES, ...(cfg.customThemes || [])];
+  }
+
+  function resolveThemeById(settings, themeId) {
+    if (!themeId) return null;
+    if (BUILTIN_BY_ID.has(themeId)) return BUILTIN_BY_ID.get(themeId);
+    const cfg = settings && settings.themes ? settings.themes : normalizeThemesConfig(settings);
+    const custom = (cfg.customThemes || []).find((t) => t && t.id === themeId);
+    return custom || null;
+  }
+
+  /**
+   * Compute derived tokens for a theme object (contrast, tints, hover states, surfaceHeader alias, etc.).
+   */
+  function enrichThemeTokens(theme) {
+    if (!theme || !theme.colors) return null;
+    const c = theme.colors;
+    const isDark = theme.mode === 'dark';
+    const isFullPalette = theme.mode === 'dark' || theme.mode === 'light';
+    const accent = normalizeHex(c.accent, '#0176d3');
+    const link = normalizeHex(c.link || c.accent, accent);
+    const bg = normalizeHex(c.bg, isDark ? '#181825' : '#f3f3f3');
+    const surface = normalizeHex(c.surface, isDark ? '#1e1e2e' : '#ffffff');
+    const surfaceAlt = normalizeHex(c.surfaceAlt || c.surfaceHeader, isDark ? '#313244' : '#f8fafc');
+    const border = normalizeHex(c.border, isDark ? '#45475a' : '#dddbda');
+    const text = normalizeHex(c.text, isDark ? '#cdd6f4' : '#181818');
+    const textMuted = normalizeHex(c.textMuted, isDark ? '#a6adc8' : '#706e6b');
+    const contrast = getContrastColor(accent);
+    const accentTint = hexToRgba(accent, isDark ? 0.18 : 0.13);
+    const accentBorder = hexToRgba(accent, 0.38);
+    const hoverBg = isDark ? hexToRgba(accent, 0.2) : hexToRgba(accent, 0.11);
+    const inputBg = isDark ? mixHex(bg, '#000000', 0.18) : surface;
+
+    return {
+      ...theme,
+      isDark,
+      isFullPalette,
+      bg,
+      surface,
+      surfaceAlt,
+      surfaceHeader: surfaceAlt,
+      inputBg,
+      border,
+      text,
+      textMuted,
+      accent,
+      link,
+      contrast,
+      accentTint,
+      accentBorder,
+      hoverBg
+    };
+  }
+
+  function resolveActiveTheme(settings) {
+    if (!settings) return null;
+    const cfg = settings.themes ? settings.themes : normalizeThemesConfig(settings);
+    if (!cfg.activeThemeId) return null;
+    const found = resolveThemeById({ themes: cfg }, cfg.activeThemeId);
+    if (!found) return null;
+    const enriched = enrichThemeTokens(found);
+    if (!enriched) return null;
+    enriched.applyToNavigation = cfg.applyToNavigation !== false;
+    return enriched;
+  }
+
+  /**
+   * Minimal zero-FOUC preload CSS injected by content.js at document_start.
+   */
+  function generatePreloadCSS(settings) {
+    const t = resolveActiveTheme(settings);
+    if (!t) return '';
+    let css = `
+      :root {
+        --sfe-bg: ${t.bg} !important;
+        --sfe-surface: ${t.surface} !important;
+        --sfe-surface-alt: ${t.surfaceAlt} !important;
+        --sfe-input-bg: ${t.inputBg} !important;
+        --sfe-border: ${t.border} !important;
+        --sfe-text: ${t.text} !important;
+        --sfe-text-muted: ${t.textMuted} !important;
+        --sfe-accent: ${t.accent} !important;
+        --sfe-link: ${t.link} !important;
+        --sfe-accent-contrast: ${t.contrast} !important;
+        --sfe-accent-tint: ${t.accentTint} !important;
+        --sfe-accent-border: ${t.accentBorder} !important;
+        --sfe-hover-bg: ${t.hoverBg} !important;
+        --sf-theme-bg: ${t.surface} !important;
+        --sf-theme-surface: ${t.surfaceAlt} !important;
+        --sf-theme-border: ${t.border} !important;
+        --sf-theme-text: ${t.text} !important;
+        --sf-theme-accent: ${t.accent} !important;
+        --sf-theme-accent-tint: ${t.accentTint} !important;
+        --sf-theme-accent-border: ${t.accentBorder} !important;
+        --sf-theme-accent-contrast: ${t.contrast} !important;
+      }
+    `;
+    if (t.isFullPalette) {
+      css += `
+        html, body, .desktop.container, .oneSystemMessage, .slds-global-header_container, .oneHeader {
+          background-color: var(--sfe-bg) !important;
+          color: var(--sfe-text) !important;
+        }
+      `;
+    }
+    return css;
+  }
+
+  const RULES_CACHE = new Map();
+
+  /**
+   * Lightweight dynamic :root token block (~650 bytes).
+   * Updating ONLY this block when switching between themes of the same mode
+   * avoids re-parsing or re-matching any CSS selectors across the document!
+   */
+  function generateThemeTokensCSS(settings) {
+    const t = resolveActiveTheme(settings);
+    if (!t) return '';
+    return `
+      :root {
+        ${t.isFullPalette ? `color-scheme: ${t.isDark ? 'dark' : 'light'};` : ''}
+        --sfe-bg: ${t.bg} !important;
+        --sfe-surface: ${t.surface} !important;
+        --sfe-surface-alt: ${t.surfaceAlt} !important;
+        --sfe-input-bg: ${t.inputBg} !important;
+        --sfe-border: ${t.border} !important;
+        --sfe-text: ${t.text} !important;
+        --sfe-text-muted: ${t.textMuted} !important;
+        --sfe-accent: ${t.accent} !important;
+        --sfe-link: ${t.link} !important;
+        --sfe-accent-contrast: ${t.contrast} !important;
+        --sfe-accent-tint: ${t.accentTint} !important;
+        --sfe-accent-border: ${t.accentBorder} !important;
+        --sfe-hover-bg: ${t.hoverBg} !important;
+
+        /* Extension internal UI variables (modals, drop badges, toasts) */
+        --sf-theme-bg: ${t.surface} !important;
+        --sf-theme-surface: ${t.surfaceAlt} !important;
+        --sf-theme-border: ${t.border} !important;
+        --sf-theme-text: ${t.text} !important;
+        --sf-theme-accent: ${t.accent} !important;
+        --sf-theme-accent-tint: ${t.accentTint} !important;
+        --sf-theme-accent-border: ${t.accentBorder} !important;
+        --sf-theme-accent-contrast: ${t.contrast} !important;
+      }
+    `;
+  }
+
+  /**
+   * Static selector stylesheet keyed strictly by (mode, applyToNavigation).
+   * Never changes when switching between palettes of the same mode!
+   */
+  function generateThemeRulesCSS(mode, applyToNavigation = true) {
+    if (mode !== 'dark' && mode !== 'light' && mode !== 'accent') return '';
+    const cacheKey = `${mode}|${applyToNavigation !== false ? 'nav' : 'nonav'}`;
+    if (RULES_CACHE.has(cacheKey)) return RULES_CACHE.get(cacheKey);
+
+    const isDark = mode === 'dark';
+    const isFullPalette = mode === 'dark' || mode === 'light';
+
+    let css = `
+      /* Quick Views Item Accent Styling */
+      .sf-quick-item.slds-is-selected {
+        background: var(--sfe-accent-tint) !important;
+        border-left: 3px solid var(--sfe-accent) !important;
+      }
+      .sf-quick-item.slds-is-selected .sf-quick-item-label {
+        color: var(--sfe-text) !important;
+        font-weight: 700 !important;
+      }
+      .sf-quick-item.slds-is-selected .sf-quick-item-icon svg {
+        stroke: var(--sfe-accent) !important;
+      }
+      .sf-quick-item:hover {
+        background: var(--sfe-accent-tint) !important;
+      }
+      .sf-native-bookmark-btn:hover svg path {
+        stroke: var(--sfe-accent) !important;
+      }
+      .sf-native-bookmark-btn.is-bookmarked:hover {
+        background: var(--sfe-accent-tint) !important;
+      }
+      .sf-quick-control-btn:hover {
+        color: var(--sfe-accent) !important;
+      }
+    `;
+
+    if (applyToNavigation !== false) {
+      css += `
+        one-app-nav-bar {
+          border-bottom: 2px solid var(--sfe-accent) !important;
+        }
+        one-app-nav-bar .slds-context-bar,
+        .slds-context-bar,
+        nav.slds-context-bar {
+          border-bottom: none !important;
+        }
+        one-app-nav-bar .slds-context-bar__item.slds-is-active {
+          border-bottom: none !important;
+        }
+        one-app-nav-bar .slds-context-bar__item.slds-is-active::before {
+          background-color: var(--sfe-accent) !important;
+          height: 2px !important;
+        }
+        .oneWorkspaceNavigationTabs,
+        .oneConsoleTabContainer,
+        .tabsetHeader.slds-context-bar > .slds-context-bar__primary,
+        .slds-context-bar.slds-context-bar_tabs > .slds-context-bar__primary {
+          border-bottom: 1px solid var(--sfe-border) !important;
+        }
+        .oneWorkspaceNavigationTabs .oneConsoleTabContainer,
+        .oneWorkspaceNavigationTabs .navexConsoleTabContainer,
+        .navexWorkspaceManager .tabBarContainer,
+        .navexConsoleTabContainer .tabBarContainer,
+        .tabBarContainer,
+        ul.tabBarItems {
+          border-bottom: none !important;
+          border-top: none !important;
+        }
+        .navexConsoleTabContainer ul.tabBarItems > li.tabItem,
+        .tabBarContainer ul.tabBarItems > li.tabItem {
+          border-top: none !important;
+          border-bottom: none !important;
+        }
+        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
+        .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        .tabBarContainer ul.tabBarItems > li.tabItem.active::before {
+          background-color: var(--sfe-accent) !important;
+          height: 2px !important;
+          top: 0 !important;
+        }
+        .subtabContainer,
+        .subtabs,
+        .slds-sub-tabs,
+        ul.subtabs {
+          border-bottom: 1px solid var(--sfe-border) !important;
+        }
+        ul.subtabs > li.tabItem,
+        .subtabs li.tabItem,
+        .slds-sub-tabs__item {
+          border-top: none !important;
+          border-bottom: none !important;
+        }
+        ul.subtabs > li.tabItem.slds-is-active::before,
+        .subtabs li.tabItem.slds-is-active::before,
+        .slds-sub-tabs__item.slds-is-active::before,
+        li.slds-sub-tabs__item.slds-active::after {
+          background-color: var(--sfe-accent) !important;
+          height: 2px !important;
+        }
+      `;
+    }
+
+    if (!isFullPalette) {
+      RULES_CACHE.set(cacheKey, css);
+      return css;
+    }
+
+    // Full Palette (Dark & Light): map SLDS Global + LWC Design Tokens cleanly via CSS variables
+    css += `
+      :root {
+        --sf-nav-divider-color: var(--sfe-border) !important;
+        --sf-pinned-tab-hover-bg: var(--sfe-hover-bg) !important;
+
+        /* SLDS 2 / Cosmos Global Tokens */
+        --slds-g-color-neutral-base-100: var(--sfe-surface) !important;
+        --slds-g-color-neutral-base-95: var(--sfe-bg) !important;
+        --slds-g-color-neutral-base-90: var(--sfe-surface-alt) !important;
+        --slds-g-color-neutral-base-80: var(--sfe-border) !important;
+        --slds-g-color-neutral-base-70: var(--sfe-border) !important;
+        --slds-g-color-neutral-base-60: var(--sfe-text-muted) !important;
+        --slds-g-color-neutral-base-50: var(--sfe-text-muted) !important;
+        --slds-g-color-neutral-base-40: var(--sfe-text-muted) !important;
+        --slds-g-color-neutral-base-30: var(--sfe-text) !important;
+        --slds-g-color-neutral-base-25: var(--sfe-text) !important;
+        --slds-g-color-neutral-base-20: var(--sfe-text) !important;
+        --slds-g-color-neutral-base-15: var(--sfe-text) !important;
+        --slds-g-color-neutral-base-10: var(--sfe-text) !important;
+        --slds-g-color-surface-1: var(--sfe-surface) !important;
+        --slds-g-color-surface-2: var(--sfe-surface-alt) !important;
+        --slds-g-color-surface-3: var(--sfe-bg) !important;
+        --slds-g-color-surface-container-1: var(--sfe-surface) !important;
+        --slds-g-color-surface-container-2: var(--sfe-surface-alt) !important;
+        --slds-g-color-surface-container-3: var(--sfe-bg) !important;
+        --slds-g-color-surface-container: var(--sfe-surface) !important;
+        --slds-g-color-surface-container-screen: var(--sfe-bg) !important;
+        --slds-g-color-surface-container-low: var(--sfe-surface) !important;
+        --slds-g-color-surface-container-lowest: var(--sfe-bg) !important;
+        --slds-g-color-surface-container-high: var(--sfe-surface-alt) !important;
+        --slds-g-color-surface-container-highest: var(--sfe-surface-alt) !important;
+        --slds-g-color-surface-base: var(--sfe-surface) !important;
+        --slds-g-color-surface-base-alt: var(--sfe-surface-alt) !important;
+        --slds-g-color-on-surface-1: var(--sfe-text) !important;
+        --slds-g-color-on-surface-2: var(--sfe-text) !important;
+        --slds-g-color-on-surface-3: var(--sfe-text-muted) !important;
+        --slds-g-color-border-1: var(--sfe-border) !important;
+        --slds-g-color-border-2: var(--sfe-border) !important;
+        --slds-g-color-border-base-1: var(--sfe-border) !important;
+        --slds-g-color-border-base-2: var(--sfe-border) !important;
+        --slds-g-color-accent-1: var(--sfe-accent) !important;
+        --slds-g-color-accent-2: var(--sfe-accent) !important;
+        --slds-g-color-brand-base-50: var(--sfe-accent) !important;
+        --slds-g-color-brand-base-60: var(--sfe-accent) !important;
+
+        /* LWC Global Design Tokens */
+        --lwc-colorBackground: var(--sfe-bg) !important;
+        --lwc-colorBackgroundAlt: var(--sfe-surface) !important;
+        --lwc-colorBackgroundAlt2: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundShade: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundStencil: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundTempModalTint: rgba(0, 0, 0, 0.55) !important;
+        --lwc-colorBackgroundRowHover: var(--sfe-hover-bg) !important;
+        --lwc-colorBackgroundRowSelected: var(--sfe-accent-tint) !important;
+        --lwc-colorBackgroundRowActive: var(--sfe-accent-tint) !important;
+        --lwc-colorBackgroundButtonDefault: var(--sfe-surface) !important;
+        --lwc-colorBackgroundButtonDefaultHover: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundButtonDefaultActive: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundButtonBrand: var(--sfe-accent) !important;
+        --lwc-colorBackgroundButtonBrandHover: var(--sfe-accent) !important;
+        --lwc-colorBackgroundInput: var(--sfe-input-bg) !important;
+        --lwc-colorBackgroundInputDisabled: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundCard: var(--sfe-surface) !important;
+        --lwc-cardColorBackground: var(--sfe-surface) !important;
+        --lwc-cardColorBorder: var(--sfe-border) !important;
+        --lwc-colorBackgroundModal: var(--sfe-surface) !important;
+        --lwc-colorBackgroundModalHeader: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundModalFooter: var(--sfe-surface-alt) !important;
+        --lwc-colorBackgroundPopover: var(--sfe-surface) !important;
+        --lwc-colorBackgroundHighlight: var(--sfe-accent-tint) !important;
+        --lwc-pageHeaderColorBackground: var(--sfe-surface) !important;
+
+        --lwc-colorBorder: var(--sfe-border) !important;
+        --lwc-colorBorderSeparator: var(--sfe-border) !important;
+        --lwc-colorBorderSeparatorAlt: var(--sfe-border) !important;
+        --lwc-colorBorderSeparatorAlt2: var(--sfe-border) !important;
+        --lwc-colorBorderCard: var(--sfe-border) !important;
+        --lwc-colorBorderInput: var(--sfe-border) !important;
+        --lwc-colorBorderButtonDefault: var(--sfe-border) !important;
+        --lwc-colorBorderRowSelected: var(--sfe-accent) !important;
+
+        --lwc-colorTextDefault: var(--sfe-text) !important;
+        --lwc-colorTextLabel: var(--sfe-text-muted) !important;
+        --lwc-colorTextWeak: var(--sfe-text-muted) !important;
+        --lwc-colorTextPlaceholder: var(--sfe-text-muted) !important;
+        --lwc-colorTextIconDefault: var(--sfe-text-muted) !important;
+        --lwc-colorTextButtonDefault: var(--sfe-text) !important;
+        --lwc-colorTextButtonDefaultHover: var(--sfe-text) !important;
+        --lwc-colorTextButtonBrand: var(--sfe-accent-contrast) !important;
+        --lwc-colorTextButtonBrandHover: var(--sfe-accent-contrast) !important;
+        --lwc-colorTextLink: var(--sfe-link) !important;
+        --lwc-colorTextLinkHover: var(--sfe-accent) !important;
+        --lwc-brandAccessible: var(--sfe-link) !important;
+        --lwc-brandAccessibleActive: var(--sfe-accent) !important;
+        --lwc-brandPrimary: var(--sfe-accent) !important;
+        --lwc-brandTextLink: var(--sfe-link) !important;
+
+        /* SLDS Component Styling Hooks */
+        --slds-c-card-color-background: var(--sfe-surface) !important;
+        --slds-c-card-header-color-background: var(--sfe-surface) !important;
+        --slds-c-card-footer-color-background: var(--sfe-surface) !important;
+        --slds-c-card-text-color: var(--sfe-text) !important;
+        --slds-c-card-color-border: var(--sfe-border) !important;
+        --slds-c-page-header-color-background: var(--sfe-surface) !important;
+        --slds-c-page-header-text-color: var(--sfe-text) !important;
+        --slds-c-page-header-color-border: var(--sfe-border) !important;
+        --slds-c-modal-color-background: var(--sfe-surface) !important;
+        --slds-c-modal-header-color-background: var(--sfe-surface-alt) !important;
+        --slds-c-modal-footer-color-background: var(--sfe-surface-alt) !important;
+        --slds-c-modal-text-color: var(--sfe-text) !important;
+        --slds-c-input-color-background: var(--sfe-input-bg) !important;
+        --slds-c-input-text-color: var(--sfe-text) !important;
+        --slds-c-input-color-border: var(--sfe-border) !important;
+        --slds-c-textarea-color-background: var(--sfe-input-bg) !important;
+        --slds-c-textarea-text-color: var(--sfe-text) !important;
+        --slds-c-textarea-color-border: var(--sfe-border) !important;
+        --slds-c-button-neutral-color-background: var(--sfe-surface) !important;
+        --slds-c-button-neutral-color-background-hover: var(--sfe-surface-alt) !important;
+        --slds-c-button-neutral-color-border: var(--sfe-border) !important;
+        --slds-c-button-neutral-text-color: var(--sfe-text) !important;
+        --slds-c-button-brand-color-background: var(--sfe-accent) !important;
+        --slds-c-button-brand-color-background-hover: var(--sfe-accent) !important;
+        --slds-c-button-brand-color-border: var(--sfe-accent) !important;
+        --slds-c-button-brand-text-color: var(--sfe-accent-contrast) !important;
+        --slds-c-tabs-item-color-border-active: var(--sfe-accent) !important;
+        --slds-c-tabs-item-color-border-hover: var(--sfe-accent) !important;
+        --slds-c-tabs-item-text-color: var(--sfe-text-muted) !important;
+        --slds-c-tabs-item-text-color-active: var(--sfe-text) !important;
+        --slds-c-tabs-list-color-border: var(--sfe-border) !important;
+        --slds-c-popover-color-background: var(--sfe-surface) !important;
+        --slds-c-combobox-color-background: var(--sfe-input-bg) !important;
+        --slds-c-listbox-color-background: var(--sfe-surface) !important;
+      }
+
+      /* App Canvas, Global Header, Navigation & Console Tab Strips */
+      html,
+      body,
+      .desktop,
+      .viewport,
+      .stage,
+      .oneWorkspace,
+      .workspaceManager,
+      .navexWorkspaceManager,
+      .slds-template__container,
+      .slds-brand-band,
+      .slds-brand-band::before,
+      .slds-brand-band::after {
+        background: var(--sfe-bg) !important;
+        background-color: var(--sfe-bg) !important;
+        color: var(--sfe-text) !important;
+      }
+
+      header.slds-global-header_container,
+      .slds-global-header,
+      .oneHeader,
+      one-app-nav-bar,
+      .slds-context-bar,
+      .oneConsoleNav,
+      .navexConsoleTabContainer,
+      .oneConsoleTabContainer,
+      .oneWorkspaceNavigationTabs,
+      .tabBarContainer {
+        background: var(--sfe-surface) !important;
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      /* Active vs. Inactive Console Tabs & Subtabs */
+      .navexConsoleTabContainer li.tabItem,
+      .oneConsoleTabContainer li.tabItem,
+      li.slds-sub-tabs__item {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text-muted) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .navexConsoleTabContainer li.tabItem.slds-is-active,
+      .navexConsoleTabContainer li.tabItem.active,
+      .oneConsoleTabContainer li.tabItem.slds-is-active,
+      li.slds-sub-tabs__item.slds-is-active,
+      li.slds-sub-tabs__item.slds-active {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+      }
+      .navexConsoleTabContainer li.tabItem a,
+      .oneConsoleTabContainer li.tabItem a,
+      li.slds-sub-tabs__item a,
+      one-app-nav-bar .slds-context-bar__label-action {
+        color: inherit !important;
+      }
+      .oneConsoleNav .slds-context-bar__label-action,
+      .tabsetHeader .slds-context-bar__label-action,
+      .oneConsoleNav .selectedListItem a {
+        color: var(--sfe-text) !important;
+      }
+
+      /* Global Search Button in Header */
+      .slds-global-header .search-button,
+      button.search-button,
+      .forceSearchAssistant button.search-button {
+        background-color: var(--sfe-input-bg) !important;
+        color: var(--sfe-text-muted) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      /* Cards, Record Highlights, Sections, Modals, Tables & Menus */
+      .slds-card,
+      article.slds-card,
+      .slds-page-header,
+      .highlights.slds-page-header,
+      .forceHighlightsPanel,
+      .slds-modal__container > .slds-modal__content,
+      .slds-popover,
+      .slds-dropdown,
+      .slds-listbox,
+      .uiMenuList,
+      .forceRecordLayout,
+      .slds-box,
+      .slds-tile,
+      .slds-split-view,
+      .slds-panel,
+      .cuf-feedElement,
+      .forceChatterFeedInner {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      .slds-modal__header,
+      .slds-modal__footer,
+      .slds-section__title,
+      .slds-section__title-action,
+      .test-id__section-header-container,
+      .slds-table thead th,
+      .slds-utility-bar,
+      .oneUtilityBar {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      .slds-table,
+      .slds-table tbody tr,
+      .slds-table td,
+      .slds-table th {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .slds-table tbody tr:hover > td,
+      .slds-table tbody tr:hover > th,
+      .slds-dropdown__item > a:hover,
+      .slds-listbox__option:hover,
+      [role="option"]:hover {
+        background-color: var(--sfe-hover-bg) !important;
+        color: var(--sfe-text) !important;
+      }
+
+      /* Inputs, Textareas, Comboboxes & Buttons */
+      input.slds-input,
+      textarea.slds-textarea,
+      select.slds-select,
+      .slds-combobox__input,
+      .uiInput input,
+      .uiInput textarea {
+        background-color: var(--sfe-input-bg) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .slds-button_neutral,
+      .slds-button--neutral,
+      .slds-button_icon-border,
+      .slds-button--icon-border,
+      .slds-button_icon-border-filled,
+      .slds-button--icon-border-filled,
+      .slds-button_icon-more,
+      lightning-button button.slds-button_neutral,
+      lightning-button-menu button.slds-button,
+      runtime_platform_actions-action-renderer button.slds-button {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .slds-button_neutral:hover,
+      .slds-button--neutral:hover,
+      .slds-button_icon-border:hover,
+      .slds-button_icon-border-filled:hover,
+      lightning-button button.slds-button_neutral:hover,
+      lightning-button-menu button.slds-button:hover {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+      }
+      .slds-button_brand,
+      .slds-button--brand {
+        background-color: var(--sfe-accent) !important;
+        color: var(--sfe-accent-contrast) !important;
+        border-color: var(--sfe-accent) !important;
+      }
+
+      /* Links */
+      a:not(.slds-button):not(.tabHeader):not(.slds-context-bar__label-action) {
+        color: var(--sfe-link);
+      }
+
+      /* Code Blocks & Preformatted Text */
+      pre,
+      code,
+      kbd,
+      samp,
+      pre.ql-syntax,
+      .ql-syntax,
+      .slds-text-longform pre,
+      .slds-text-longform code,
+      .slds-rich-text-editor__output pre,
+      .slds-rich-text-editor__output code,
+      .forceOutputRichText pre,
+      .forceOutputRichText code {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border: 1px solid var(--sfe-border) !important;
+      }
+      pre code {
+        border: none !important;
+        background: transparent !important;
+      }
+
+      /* Service Cloud Chat & Messaging Session Readability */
+      .slds-chat-message__text_outbound,
+      .slds-chat-listitem_outbound .slds-chat-message__text,
+      .slds-chat-message__text_outbound-agent {
+        background-color: var(--sfe-accent) !important;
+        color: var(--sfe-accent-contrast) !important;
+        border: none !important;
+      }
+      .slds-chat-message__text_outbound :is(span, p, div, a, strong, b, em),
+      .slds-chat-listitem_outbound .slds-chat-message__text :is(span, p, div, a, strong, b, em) {
+        color: var(--sfe-accent-contrast) !important;
+      }
+      .slds-chat-message__text_inbound,
+      .slds-chat-listitem_inbound .slds-chat-message__text {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border: 1px solid var(--sfe-border) !important;
+      }
+      .slds-chat-message__meta,
+      .slds-chat-event,
+      .slds-chat-event__body,
+      .slds-chat-bookend {
+        background-color: transparent !important;
+        color: var(--sfe-text-muted) !important;
+      }
+    `;
+
+    if (isDark) {
+      css += `
+        /* Dark-mode readability overrides for rich-text & legacy hardcoded black text */
+        .slds-form-element__label,
+        .test-id__field-label,
+        .slds-text-title,
+        .slds-text-title_caps,
+        .slds-text-color_weak {
+          color: var(--sfe-text-muted) !important;
+        }
+        .slds-form-element__static,
+        .test-id__field-value,
+        .slds-page-header__title,
+        .slds-card__header-title,
+        .forceOutputRichText,
+        .uiOutputRichText,
+        .slds-rich-text-editor__output {
+          color: var(--sfe-text) !important;
+        }
+        .forceOutputRichText :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        .uiOutputRichText :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        .slds-rich-text-editor__output :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6) {
+          color: inherit !important;
+          background-color: transparent !important;
+        }
+
+        /* Preserve dark readable text inside custom Aura/LWC light inline-styled warning callouts (e.g. #FFFFCD) without universal * walks */
+        div[style*="background-color: #ffff" i],
+        div[style*="background-color:#ffff" i],
+        div[style*="background-color: rgb(255, 255" i] {
+          color: #181818 !important;
+          --sfe-text: #181818 !important;
+          --lwc-colorTextDefault: #181818 !important;
+        }
+        div[style*="background-color: #ffff" i] .uiOutputText,
+        div[style*="background-color:#ffff" i] .uiOutputText,
+        div[style*="background-color: rgb(255, 255" i] .uiOutputText {
+          color: #181818 !important;
+        }
+      `;
+    }
+
+    RULES_CACHE.set(cacheKey, css);
+    return css;
+  }
+
+  function generateMainThemeCSS(settings) {
+    const t = resolveActiveTheme(settings);
+    if (!t) return '';
+    return generateThemeTokensCSS(settings) + '\n' + generateThemeRulesCSS(t.mode, t.applyToNavigation);
+  }
+
+  const SHADOW_CSS_CACHE = new Map();
+
+  /**
+   * Shadow DOM stylesheet using inherited --sfe-* custom properties!
+   * Works cleanly inside Constructable CSSStyleSheet (adoptedStyleSheets) across ALL ShadowRoots
+   * without setting opaque backgrounds on generic :host elements.
+   */
+  function generateShadowThemeCSS(mode) {
+    if (mode !== 'dark' && mode !== 'light') return '';
+    if (SHADOW_CSS_CACHE.has(mode)) return SHADOW_CSS_CACHE.get(mode);
+    let css = `
+      .slds-card,
+      article.slds-card,
+      .highlights.slds-page-header,
+      .slds-page-header,
+      .slds-popover,
+      .slds-dropdown,
+      .slds-listbox,
+      .slds-modal__content,
+      .slds-box,
+      .slds-panel,
+      .slds-split-view,
+      search_dialog-assistant-dialog,
+      search_dialog-instant-results-list,
+      search_dialog-assistant-dialog-help-panel,
+      search_assistant-assistant-dialog,
+      search_assistant-content-container,
+      search_assistant-instant-results-list,
+      search_assistant-empty-state,
+      search_assistant-preview,
+      .forceSearchAssistantDialog {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      .slds-section__title,
+      .slds-section__title-action,
+      .test-id__section-header-container,
+      .slds-modal__header,
+      .slds-modal__footer,
+      .slds-table thead th {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      .slds-table,
+      .slds-table tbody tr,
+      .slds-table td,
+      .slds-table th {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      /* Strictly scope hover highlight to actual selectable items (never generic :host!) */
+      :host(lightning-base-combobox-item:hover),
+      :host(search_dialog-instant-result-item:hover),
+      :host(search_assistant-instant-result-item:hover),
+      :host(force-search-instant-result-item:hover),
+      .slds-listbox__option:hover,
+      .slds-dropdown__item > a:hover,
+      [role="option"]:hover,
+      .slds-table tbody tr:hover > td,
+      .slds-table tbody tr:hover > th {
+        background-color: var(--sfe-hover-bg) !important;
+        color: var(--sfe-text) !important;
+      }
+
+      input.slds-input,
+      textarea.slds-textarea,
+      select.slds-select,
+      .slds-combobox__input,
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) {
+        background-color: var(--sfe-input-bg) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+
+      .slds-button_neutral,
+      .slds-button--neutral,
+      .slds-button_icon-border,
+      .slds-button--icon-border,
+      .slds-button_icon-border-filled,
+      .slds-button--icon-border-filled,
+      .slds-button_icon-more,
+      lightning-button button.slds-button_neutral,
+      lightning-button-menu button.slds-button,
+      runtime_platform_actions-action-renderer button.slds-button {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .slds-button_neutral:hover,
+      .slds-button--neutral:hover,
+      .slds-button_icon-border:hover,
+      .slds-button_icon-border-filled:hover,
+      lightning-button button.slds-button_neutral:hover,
+      lightning-button-menu button.slds-button:hover {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+      }
+      .slds-button_brand,
+      .slds-button--brand {
+        background-color: var(--sfe-accent) !important;
+        color: var(--sfe-accent-contrast) !important;
+        border-color: var(--sfe-accent) !important;
+      }
+
+      a:not(.slds-button):not(.tabHeader):not([role="tab"]) {
+        color: var(--sfe-link);
+      }
+
+      .data-match,
+      mark {
+        background-color: var(--sfe-accent-tint) !important;
+        color: var(--sfe-accent) !important;
+      }
+
+      pre,
+      code,
+      kbd,
+      pre.ql-syntax,
+      [part="formatted-rich-text"] pre,
+      [part="formatted-rich-text"] code {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border: 1px solid var(--sfe-border) !important;
+      }
+      pre code,
+      [part="formatted-rich-text"] pre code {
+        border: none !important;
+        background: transparent !important;
+      }
+
+      /* Service Cloud Chat & Messaging Bubbles in Shadow DOM */
+      .slds-chat-message__text_outbound,
+      .slds-chat-listitem_outbound .slds-chat-message__text,
+      .slds-chat-message__text_outbound-agent {
+        background-color: var(--sfe-accent) !important;
+        color: var(--sfe-accent-contrast) !important;
+        border: none !important;
+      }
+      .slds-chat-message__text_outbound :is(span, p, div, a, strong, b, em),
+      .slds-chat-listitem_outbound .slds-chat-message__text :is(span, p, div, a, strong, b, em) {
+        color: var(--sfe-accent-contrast) !important;
+      }
+      .slds-chat-message__text_inbound,
+      .slds-chat-listitem_inbound .slds-chat-message__text {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border: 1px solid var(--sfe-border) !important;
+      }
+      .slds-chat-message__meta,
+      .slds-chat-message__meta :is(span, p, time, b) {
+        color: var(--sfe-text-muted) !important;
+      }
+    `;
+
+    if (mode === 'dark') {
+      css += `
+        .slds-form-element__label,
+        .test-id__field-label,
+        .slds-text-color_weak,
+        .slds-page-header__name-meta {
+          color: var(--sfe-text-muted) !important;
+        }
+        .slds-form-element__static,
+        .test-id__field-value,
+        .fieldComponent,
+        .slds-page-header__title,
+        .slds-card__header-title,
+        [part="formatted-rich-text"] {
+          color: var(--sfe-text) !important;
+        }
+        [part="formatted-rich-text"] :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6) {
+          color: inherit !important;
+          background-color: transparent !important;
+        }
+      `;
+    }
+
+    SHADOW_CSS_CACHE.set(mode, css);
+    return css;
+  }
+
+  /**
+   * Stylesheet injected into same-origin iframes (e.g. Visualforce / Reports / HTML email bodies).
+   */
+  function generateIframeThemeCSS(settings) {
+    const t = resolveActiveTheme(settings);
+    if (!t || !t.isFullPalette) return '';
+    return `
+      ${generateMainThemeCSS(settings)}
+      html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)),
+      html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+      }
+    `;
+  }
+
+  global.SFEThemes = {
+    THEME_SCHEMA_VERSION,
+    BUILTIN_THEMES,
+    normalizeHex,
+    hexToRgb,
+    rgbToHex,
+    hexToRgba,
+    mixHex,
+    getRelativeLuminance,
+    getContrastColor,
+    getContrastRatio,
+    derivePaletteFromSeed,
+    slugifyThemeId,
+    validateAndNormalizeTheme,
+    normalizeThemesConfig,
+    getAllThemes,
+    resolveThemeById,
+    enrichThemeTokens,
+    resolveActiveTheme,
+    generatePreloadCSS,
+    generateThemeTokensCSS,
+    generateThemeRulesCSS,
+    generateMainThemeCSS,
+    generateShadowThemeCSS,
+    generateIframeThemeCSS
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
+  /* @sfe-themes-end */
+
   const isTopWindow = window === window.top;
   const api = typeof browser !== 'undefined' ? browser : chrome;
 
@@ -8,142 +1378,7 @@
   const GIF_NYAN = api?.runtime?.getURL ? api.runtime.getURL('nyan.gif') : 'nyan.gif';
   const GIF_CAT = 'https://media.giphy.com/media/unQ3IJU2RG7DO/giphy.gif';
   const GIF_SPINNER = '';
-
-  const THEMES = {
-    'classic': {
-      name: 'Classic SF',
-      isDark: false,
-      accent: '#0176d3',
-      contrast: '#ffffff',
-      bg: '#ffffff',
-      surface: '#f8fafc',
-      surfaceHeader: '#ffffff',
-      border: '#dddbda',
-      text: '#181818',
-      textMuted: '#706e6b'
-    },
-    'gruvbox-dark': {
-      name: 'Gruvbox Dark',
-      isDark: true,
-      accent: '#fe8019',
-      contrast: '#282828',
-      bg: '#282828',
-      surface: '#3c3836',
-      surfaceHeader: '#1d2021',
-      border: '#504945',
-      text: '#ebdbb2',
-      textMuted: '#a89984'
-    },
-    'gruvbox-light': {
-      name: 'Gruvbox Light',
-      isDark: false,
-      accent: '#af3a03',
-      contrast: '#fbf1c7',
-      bg: '#fbf1c7',
-      surface: '#ebdbb2',
-      surfaceHeader: '#f2e5bc',
-      border: '#d5c4a1',
-      text: '#3c3836',
-      textMuted: '#7c6f64'
-    },
-    'solarized-dark': {
-      name: 'Solarized Dark',
-      isDark: true,
-      accent: '#268bd2',
-      contrast: '#ffffff',
-      bg: '#002b36',
-      surface: '#073642',
-      surfaceHeader: '#00212b',
-      border: '#073642',
-      text: '#839496',
-      textMuted: '#586e75'
-    },
-    'solarized-light': {
-      name: 'Solarized Light',
-      isDark: false,
-      accent: '#2aa198',
-      contrast: '#ffffff',
-      bg: '#fdf6e3',
-      surface: '#eee8d5',
-      surfaceHeader: '#f5efdc',
-      border: '#e0d8c3',
-      text: '#657b83',
-      textMuted: '#93a1a1'
-    },
-    'nord': {
-      name: 'Nord',
-      isDark: true,
-      accent: '#88c0d0',
-      contrast: '#2e3440',
-      bg: '#2e3440',
-      surface: '#3b4252',
-      surfaceHeader: '#242933',
-      border: '#434c5e',
-      text: '#eceff4',
-      textMuted: '#d8dee9'
-    },
-    'dracula': {
-      name: 'Dracula',
-      isDark: true,
-      accent: '#bd93f9',
-      contrast: '#282a36',
-      bg: '#282a36',
-      surface: '#44475a',
-      surfaceHeader: '#1e1f29',
-      border: '#6272a4',
-      text: '#f8f8f2',
-      textMuted: '#6272a4'
-    },
-    'one-dark': {
-      name: 'One Dark',
-      isDark: true,
-      accent: '#61afef',
-      contrast: '#21252b',
-      bg: '#21252b',
-      surface: '#282c34',
-      surfaceHeader: '#1b1d23',
-      border: '#3e4451',
-      text: '#abb2bf',
-      textMuted: '#5c6370'
-    },
-    'custom': {
-      name: 'Custom',
-      isDark: false,
-      accent: '#8b5cf6',
-      contrast: '#ffffff',
-      bg: '#ffffff',
-      surface: '#f8fafc',
-      surfaceHeader: '#ffffff',
-      border: '#dddbda',
-      text: '#181818',
-      textMuted: '#706e6b'
-    }
-  };
-
-  function hexToRgba(hex, alpha) {
-    if (!hex || typeof hex !== 'string') return `rgba(1, 118, 211, ${alpha})`;
-    let c = hex.replace('#', '').trim();
-    if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
-    if (c.length !== 6) return `rgba(1, 118, 211, ${alpha})`;
-    const num = parseInt(c, 16);
-    const r = (num >> 16) & 255;
-    const g = (num >> 8) & 255;
-    const b = num & 255;
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-
-  function getContrastColor(hex) {
-    if (!hex || typeof hex !== 'string') return '#ffffff';
-    let c = hex.replace('#', '').trim();
-    if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
-    if (c.length !== 6) return '#ffffff';
-    const r = parseInt(c.slice(0, 2), 16) / 255;
-    const g = parseInt(c.slice(2, 4), 16) / 255;
-    const b = parseInt(c.slice(4, 6), 16) / 255;
-    const a = [r, g, b].map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
-    const lum = 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
-    return lum > 0.45 ? '#0f172a' : '#ffffff';
-  }
+  const ThemeEngine = window.SFEThemes;
 
   const DEFAULT_KEYBINDS = {
     enabled: true,
@@ -181,27 +1416,35 @@
   function normalizeSettings(raw) {
     const hideAppName = raw ? (raw.hideAppName !== undefined ? !!raw.hideAppName : (raw.subtabs && raw.subtabs.hideAppName !== undefined ? !!raw.subtabs.hideAppName : false)) : false;
     const keybinds = normalizeKeybinds(raw && raw.subtabs && raw.subtabs.keybinds);
+    const themesCfg = ThemeEngine
+      ? ThemeEngine.normalizeThemesConfig(raw)
+      : {
+          activeThemeId: raw && raw.themes && typeof raw.themes.activeThemeId === 'string' ? raw.themes.activeThemeId : null,
+          applyToNavigation: raw && raw.themes ? raw.themes.applyToNavigation !== false : true,
+          customThemes: Array.isArray(raw && raw.themes && raw.themes.customThemes) ? raw.themes.customThemes : []
+        };
+
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.4.3',
+        version: '1.5.0',
         modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
         hideAppName: false,
         inspectorMods: { mods: [] },
-        theme: { preset: 'classic', customAccent: '#8b5cf6', applyToNavigation: true },
+        themes: themesCfg,
         loadingImage: { url: GIF_PARROT, size: 64, rotate: false }
       };
     }
 
-    const res = {
-      version: '1.4.3',
+    return {
+      version: '1.5.0',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
         linkInterceptor: raw.modules ? raw.modules.linkInterceptor !== false : true,
         clipboardFix: raw.modules ? raw.modules.clipboardFix !== false : true,
         inspectorMods: raw.modules ? !!raw.modules.inspectorMods : false,
-        theming: raw.modules ? !!raw.modules.theming : (raw.applyToSalesforce === false ? false : !!(raw.theme && raw.theme !== 'classic')),
+        theming: !!themesCfg.activeThemeId,
         loadingAnimation: raw.modules ? raw.modules.loadingAnimation === true : (raw.loadingImage ? raw.loadingImage.enabled === true : false)
       },
       subtabs: {
@@ -214,19 +1457,13 @@
           ? raw.inspectorMods.mods.filter((m) => m && typeof m === 'object' && m.id && m.target)
           : []
       },
-      theme: {
-        preset: (raw.theme && typeof raw.theme === 'object' && raw.theme.preset) ? raw.theme.preset : (typeof raw.theme === 'string' ? raw.theme : 'classic'),
-        customAccent: (raw.theme && typeof raw.theme === 'object' && raw.theme.customAccent) ? raw.theme.customAccent : (raw.accentColor || '#8b5cf6'),
-        applyToNavigation: (raw.theme && typeof raw.theme === 'object' && raw.theme.applyToNavigation !== undefined) ? raw.theme.applyToNavigation : (raw.applyToSalesforce !== false)
-      },
+      themes: themesCfg,
       loadingImage: {
         url: (raw.loadingImage && raw.loadingImage.url !== undefined) ? raw.loadingImage.url : (raw.loadingUrl || GIF_PARROT),
         size: (raw.loadingImage && raw.loadingImage.size) || 64,
         rotate: !!(raw.loadingImage && raw.loadingImage.rotate)
       }
     };
-
-    return res;
   }
 
   function getEffectiveLoadingUrl(settings) {
@@ -252,2268 +1489,9 @@
     return url.replace(/["'\r\n\\]/g, '').trim();
   }
 
-  /** Returns theme CSS ensuring code blocks and inline code remain high-contrast across light and dark themes. */
-  function generateCodeBlockCSS(baseTheme, accent) {
-    if (!baseTheme) return '';
-    return `
-      /* Code Blocks, Inline Code & Syntax Highlighters */
-      pre,
-      code,
-      kbd,
-      samp,
-      tt,
-      pre.ql-syntax,
-      .ql-syntax,
-      .ql-editor pre,
-      .ql-editor pre.ql-syntax,
-      .ql-editor code,
-      .ql-snow .ql-editor pre.ql-syntax,
-      .cke_editable pre,
-      .cke_editable code,
-      .slds-text-longform pre,
-      .slds-text-longform code,
-      .slds-text-longform kbd,
-      .slds-text-longform samp,
-      .slds-rich-text-editor__output pre,
-      .slds-rich-text-editor__output code,
-      .slds-rich-text-editor__textarea pre,
-      .slds-rich-text-editor__textarea code,
-      .forceOutputRichText pre,
-      .forceOutputRichText code,
-      .uiOutputRichText pre,
-      .uiOutputRichText code,
-      lightning-formatted-rich-text pre,
-      lightning-formatted-rich-text code,
-      [part="formatted-rich-text"] pre,
-      [part="formatted-rich-text"] code,
-      .forceChatterFeedItem pre,
-      .forceChatterFeedItem code,
-      .cuf-feedItem pre,
-      .cuf-feedItem code,
-      [class*="code-block" i],
-      [class*="codeBlock" i],
-      [class*="code_block" i],
-      [class*="codeContent" i],
-      .syntaxhighlighter,
-      .hljs,
-      pre[class*="language-" i],
-      code[class*="language-" i] {
-        background-color: ${baseTheme.surfaceHeader} !important;
-        background: ${baseTheme.surfaceHeader} !important;
-        color: ${baseTheme.text} !important;
-        border: 1px solid ${baseTheme.border} !important;
-        border-color: ${baseTheme.border} !important;
-      }
-
-      /* Nested elements inside code blocks keep transparent backgrounds and readable text */
-      pre *:not(a),
-      pre.ql-syntax *:not(a),
-      .ql-syntax *:not(a),
-      .ql-editor pre *:not(a),
-      .slds-text-longform pre *:not(a),
-      .slds-rich-text-editor__output pre *:not(a),
-      .forceOutputRichText pre *:not(a),
-      .uiOutputRichText pre *:not(a),
-      lightning-formatted-rich-text pre *:not(a),
-      [part="formatted-rich-text"] pre *:not(a),
-      .syntaxhighlighter *:not(a),
-      .hljs *:not(a),
-      [class*="code-block" i] *:not(a):not(button):not(button *),
-      [class*="codeBlock" i] *:not(a):not(button):not(button *),
-      [class*="code_block" i] *:not(a):not(button):not(button *),
-      [class*="codeContent" i] *:not(a),
-      code *:not(a) {
-        background-color: transparent !important;
-        background: transparent !important;
-        color: ${baseTheme.text} !important;
-        border-color: ${baseTheme.border} !important;
-      }
-
-      /* Avoid double borders/boxes on code nested inside pre */
-      pre code,
-      pre kbd,
-      pre samp,
-      pre tt,
-      .ql-editor pre code,
-      .slds-text-longform pre code,
-      .slds-rich-text-editor__output pre code,
-      .forceOutputRichText pre code,
-      .uiOutputRichText pre code,
-      lightning-formatted-rich-text pre code,
-      [part="formatted-rich-text"] pre code {
-        background-color: transparent !important;
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-      }
-
-      pre a,
-      code a,
-      .ql-syntax a,
-      [part="formatted-rich-text"] pre a {
-        background-color: transparent !important;
-        background: transparent !important;
-        color: ${accent} !important;
-      }
-    `;
-  }
-
-  function generateDarkBodyTextCSS(baseTheme, accent, includeStandaloneIframe = false) {
-    if (!baseTheme || !baseTheme.isDark) return '';
-    const containers = [
-      '.slds-card__body',
-      '.forcePageBlock',
-      '.forcePageBlockSection',
-      '.forcePageBlockItem',
-      'records-lwc-detail-panel',
-      'records-base-record-form',
-      'records-record-layout-base',
-      'records-record-layout-section',
-      'records-record-layout-item',
-      'flexipage-component2',
-      '.test-id__field-value',
-      '.slds-form-element__static',
-      '.forceOutputRichText',
-      '.uiOutputRichText',
-      '.uiOutputText',
-      '.uiOutputTextArea',
-      '.uiOutputEmail',
-      '.uiOutputUrl',
-      'lightning-formatted-rich-text',
-      'lightning-formatted-text',
-      'lightning-formatted-email',
-      'lightning-output-field',
-      '[part="formatted-rich-text"]',
-      '[part="input-rich-text"]',
-      '.slds-rich-text-editor__output',
-      '.slds-text-longform',
-      '.slds-text-body_regular',
-      '.slds-text-body_default',
-      '.ql-editor',
-      '.cke_editable',
-      '.cke_contents',
-      'knowledge-article-body',
-      'knowledge-article-viewer',
-      'runtime_service_knowledge-article-viewer',
-      'support-knowledge-article',
-      '[class*="knowledgeArticle" i]',
-      '[class*="knowledge-article" i]',
-      '[class*="articleBody" i]',
-      '[class*="article-body" i]',
-      '[class*="articleContent" i]',
-      '[class*="article-content" i]',
-      '[class*="richText" i]',
-      '[class*="rich-text" i]',
-      '[data-aura-class*="Knowledge" i]',
-      '[data-aura-class*="RichText" i]',
-      '.slds-feed',
-      '.forceChatterFeed',
-      '.forceChatterFeedItem',
-      '.forceChatterFeedBody',
-      '.forceChatterMessageBody',
-      '.forceChatterMessageSegment',
-      '.cuf-feedItem',
-      '.cuf-feedItemBody',
-      '.slds-post__content',
-      '.slds-comment__content',
-      '.slds-timeline__item',
-      '.slds-timeline__item_expandable',
-      '.slds-activity-timeline',
-      '.forceChatterEmailDetail',
-      '.forceChatterEmailMessage',
-      '.forceEmailBody',
-      '.emailMessageBody',
-      '.emailMessage',
-      '.emailDetail',
-      '.emailBody',
-      '.emailContent',
-      '.cuf-emailBody',
-      '.cuf-emailMessage',
-      'emailui-message-detail',
-      'emailui-email-body',
-      'emailui-rich-text',
-      'emailui-message-item',
-      'support-email-message',
-      'support-email-detail',
-      'runtime_service_email-email-detail',
-      'force-email-body',
-      '[class*="emailMessage" i]',
-      '[class*="email-message" i]',
-      '[class*="emailBody" i]',
-      '[class*="email-body" i]',
-      '[class*="emailDetail" i]',
-      '[class*="email-detail" i]',
-      '[class*="emailContent" i]',
-      '[class*="email-content" i]',
-      '[class*="emailViewer" i]',
-      '[class*="email-viewer" i]',
-      '[class*="emailThread" i]',
-      '[class*="email-thread" i]',
-      '[data-aura-class*="Email" i]',
-      '[data-aura-class*="Chatter" i]',
-      '.slds-modal__content',
-      '.modal-body'
-    ].join(',\n        ');
-
-    const richHtmlBgContainers = [
-      '.forceOutputRichText',
-      '.uiOutputRichText',
-      'lightning-formatted-rich-text',
-      '[part="formatted-rich-text"]',
-      '.slds-rich-text-editor__output',
-      '.slds-text-longform',
-      '.ql-editor',
-      '.cke_editable',
-      '.cke_contents',
-      '.forceChatterEmailDetail',
-      '.forceChatterEmailMessage',
-      '.forceEmailBody',
-      '.emailMessageBody',
-      '.emailBody',
-      '.emailContent',
-      '.cuf-emailBody',
-      '.cuf-emailMessage',
-      'emailui-message-detail',
-      'emailui-email-body',
-      'emailui-rich-text',
-      'emailui-message-item',
-      'support-email-message',
-      'support-email-detail',
-      'runtime_service_email-email-detail',
-      'force-email-body',
-      '.test-id__field-value',
-      '.slds-form-element__static',
-      '[class*="knowledgeArticle" i]',
-      '[class*="knowledge-article" i]',
-      '[class*="articleBody" i]',
-      '[class*="article-body" i]',
-      '[class*="articleContent" i]',
-      '[class*="emailMessage" i]',
-      '[class*="email-message" i]',
-      '[class*="emailBody" i]',
-      '[class*="email-body" i]',
-      '[class*="emailDetail" i]',
-      '[class*="email-detail" i]',
-      '[class*="emailContent" i]',
-      '[class*="email-content" i]',
-      '[class*="emailViewer" i]',
-      '[class*="emailThread" i]',
-      '[data-aura-class*="Email" i]',
-      '[data-aura-class*="Knowledge" i]'
-    ].join(',\n        ');
-
-    const textTags = 'p, span, div, li, ul, ol, dt, dd, dl, td, th, tr, table, tbody, thead, tfoot, caption, blockquote, strong, b, em, i, u, s, small, sub, sup, font, label, h1, h2, h3, h4, h5, h6, article, section';
-    const textExclusions = [
-      ':not(a):not(a *)',
-      ':not(button):not(button *)',
-      ':not(.slds-button):not(.slds-button *)',
-      ':not(.slds-badge):not(.slds-badge *)',
-      ':not(.slds-pill):not(.slds-pill *)',
-      ':not(.slds-theme_success):not(.slds-theme_success *)',
-      ':not(.slds-theme_error):not(.slds-theme_error *)',
-      ':not(.slds-theme_warning):not(.slds-theme_warning *)',
-      ':not(.slds-theme_info):not(.slds-theme_info *)',
-      ':not(.slds-path):not(.slds-path *)',
-      ':not(.slds-path__item):not(.slds-path__item *)',
-      ':not([class*="chat-message__text"]):not([class*="chat-message__text"] *)',
-      ':not([class*="chat-listitem_outbound"] *)',
-      ':not([data-direction="outbound"] *)',
-      ':not([data-message-direction="outbound"] *)',
-      ':not(pre):not(pre *)',
-      ':not(code):not(code *)',
-      ':not(kbd):not(samp):not(tt)',
-      ':not(.ql-syntax):not(.ql-syntax *)',
-      ':not(.slds-form-element__label):not(.slds-form-element__label *)',
-      ':not(.test-id__field-label):not(.test-id__field-label *)',
-      ':not(.slds-text-color_weak)',
-      ':not(.slds-text-body_small)',
-      ':not(.slds-chat-message__meta):not(.slds-chat-message__meta *)',
-      ':not(.slds-chat-event__body):not(.slds-chat-event__body *)',
-      ':not(.data-match)'
-    ].join('');
-
-    const bgExclusions = [
-      ':not(input):not(textarea):not(select)',
-      ':not(mark):not(img):not(svg)',
-      ':not(.slds-dropdown):not(.slds-dropdown *)',
-      ':not(.slds-popover):not(.slds-popover *)',
-      ':not(.slds-listbox):not(.slds-listbox *)',
-      ':not(.slds-combobox):not(.slds-combobox *)',
-      ':not(.slds-table):not(.slds-table *)',
-      ':not(.uiMenuList):not(.uiMenuList *)',
-      ':not([role="menu"]):not([role="menu"] *)',
-      ':not(.slds-avatar):not(.slds-avatar *)',
-      ':not(.slds-icon_container):not(.slds-icon_container *)'
-    ].join('');
-
-    let css = `
-      /* Dark Theme Body Text, Knowledge Articles, Rich Text & Expanded Email View Readability */
-      .forceOutputRichText,
-      .uiOutputRichText,
-      .uiOutputText,
-      .uiOutputTextArea,
-      .uiOutputEmail,
-      .test-id__field-value,
-      .slds-form-element__static,
-      .slds-text-longform,
-      .slds-text-body_regular,
-      .slds-rich-text-editor__output,
-      lightning-formatted-rich-text,
-      lightning-formatted-text,
-      lightning-formatted-email,
-      [part="formatted-rich-text"],
-      .ql-editor,
-      .forceChatterEmailDetail,
-      .forceChatterEmailMessage,
-      .forceEmailBody,
-      .emailMessageBody,
-      .emailBody,
-      .emailContent,
-      .cuf-emailBody,
-      .forceChatterMessageBody {
-        color: ${baseTheme.text} !important;
-      }
-
-      :is(
-        ${containers}
-      ) :is(${textTags})${textExclusions} {
-        color: ${baseTheme.text} !important;
-      }
-
-      :is(
-        ${richHtmlBgContainers}
-      ) :is(${textTags})${textExclusions}${bgExclusions} {
-        background-color: transparent !important;
-        border-color: ${baseTheme.border} !important;
-      }
-
-      :is(
-        ${containers}
-      ) a:not(.slds-button):not(.slds-pill__action):not(.slds-badge):not([class*="chat-message__text"] a):not(.slds-tabs_default__link):not(.slds-tabs_card__link):not(.slds-tabs_scoped__link):not(.slds-path__link):not(.uiTabItem > a) {
-        color: ${accent} !important;
-      }
-
-      :is(
-        ${containers}
-      ) a:not(.slds-button):not(.slds-pill__action):not(.slds-badge):not([class*="chat-message__text"] a):not(.slds-tabs_default__link):not(.slds-tabs_card__link):not(.slds-tabs_scoped__link):not(.slds-path__link):not(.uiTabItem > a) *:not(svg):not(path) {
-        color: inherit !important;
-      }
-
-      button.slds-button:not(.slds-button_brand):not(.slds-button--brand):not(.slds-button_neutral):not(.slds-button--neutral):not(.slds-button_destructive):not(.slds-button--destructive):not(.slds-button_text-destructive):not(.slds-button--text-destructive):not(.slds-button_success):not(.slds-button--success):not(.slds-button_outline-brand):not(.slds-button--outline-brand):not(.slds-button_inverse):not(.slds-button--inverse):not(.slds-button_icon):not(.slds-button--icon):not(.slds-button_icon-border):not(.slds-button--icon-border):not(.slds-button_icon-border-filled):not(.slds-button--icon-bare) {
-        color: ${accent} !important;
-      }
-
-      .uiTabset--task .tabs__item.active > a,
-      .uiTabset--task .tabs__item.active > a.tabHeader,
-      .uiTabset--task .tabs__item > a.tabHeader:hover,
-      .uiTabset--task .tabs__item > a.tabHeader:focus {
-        background-color: ${baseTheme.surface} !important;
-        color: ${accent} !important;
-        border-color: ${baseTheme.border} !important;
-      }
-
-      .forceChatterFeedInner .skip-feed-endpoint,
-      .skip-feed-endpoint {
-        background: ${baseTheme.surfaceHeader} !important;
-        background-color: ${baseTheme.surfaceHeader} !important;
-        color: ${baseTheme.textMuted} !important;
-        border-color: ${baseTheme.border} !important;
-      }
-
-      :is(${containers}) hr {
-        border-color: ${baseTheme.border} !important;
-        background-color: ${baseTheme.border} !important;
-      }
-    `;
-
-    if (includeStandaloneIframe) {
-      css += `
-        /* Subframe / Standalone HTML Email Body (ignores nested Console Workspace frames) */
-        html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)),
-        html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-        }
-        html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body :is(${textTags})${textExclusions} {
-          color: ${baseTheme.text} !important;
-        }
-        html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body :is(${textTags})${textExclusions}${bgExclusions} {
-          background-color: transparent !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body a:not(.slds-button) {
-          color: ${accent} !important;
-        }
-        html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body a:not(.slds-button) *:not(svg):not(path) {
-          color: inherit !important;
-        }
-      `;
-    }
-
-    return css;
-  }
-
   function generateThemeCSS(settings) {
-    // If theming module is disabled, return empty string (zero CSS injected)
-    if (!settings || !settings.modules || settings.modules.theming !== true) {
-      return '';
-    }
-
-    const themeKey = (settings.theme && settings.theme.preset) || 'classic';
-    const baseTheme = THEMES[themeKey] || THEMES['classic'];
-    const accent = (themeKey === 'custom' && settings.theme?.customAccent) ? sanitizeHexColor(settings.theme.customAccent) : baseTheme.accent;
-    const accentContrast = (themeKey === 'custom') ? getContrastColor(accent) : baseTheme.contrast;
-    const accentTint = hexToRgba(accent, 0.14);
-    const accentBorder = hexToRgba(accent, 0.35);
-    const baseBorder = (baseTheme && baseTheme.border) ? baseTheme.border : '#dddbda';
-    const isDark = !!baseTheme.isDark;
-    const hoverBg = isDark ? hexToRgba(accent, 0.18) : '#eef4ff';
-    const applyNav = !settings.theme || settings.theme.applyToNavigation !== false;
-
-    let css = `
-      :root {
-        --sf-theme-accent: ${accent} !important;
-        --sf-theme-accent-tint: ${accentTint} !important;
-        --sf-theme-accent-border: ${accentBorder} !important;
-        --sf-theme-accent-contrast: ${accentContrast} !important;
-      }
-
-      /* Quick Views Item Accent Styling */
-      .sf-quick-item.slds-is-selected {
-        background: ${accentTint} !important;
-        border-left: 3px solid ${accent} !important;
-      }
-      .sf-quick-item.slds-is-selected .sf-quick-item-label {
-        color: ${isDark ? '#f8fafc' : '#0f172a'} !important;
-        font-weight: 700 !important;
-      }
-      .sf-quick-item.slds-is-selected .sf-quick-item-icon svg {
-        stroke: ${accent} !important;
-      }
-      .sf-quick-item:hover {
-        background: ${accentTint} !important;
-      }
-      .sf-native-bookmark-btn:hover svg path {
-        stroke: ${accent} !important;
-      }
-      .sf-native-bookmark-btn.is-bookmarked:hover {
-        background: ${accentTint} !important;
-      }
-      .sf-quick-control-btn:hover {
-        color: ${accent} !important;
-      }
-    `;
-
-    if (applyNav) {
-      css += `
-        /* Single clean accent bar directly below top app navigation bar */
-        one-app-nav-bar {
-          border-bottom: 2px solid ${accent} !important;
-        }
-        one-app-nav-bar .slds-context-bar,
-        .slds-context-bar,
-        nav.slds-context-bar {
-          border-bottom: none !important;
-        }
-
-        /* Active navigation bar item indicator */
-        one-app-nav-bar .slds-context-bar__item.slds-is-active {
-          border-bottom: none !important;
-        }
-        one-app-nav-bar .slds-context-bar__item.slds-is-active::before {
-          background-color: ${accent} !important;
-          height: 2px !important;
-        }
-
-        /* Outer Console Workspace Tab Bar - clean base border, no multiple stacked lines */
-        .oneWorkspaceNavigationTabs,
-        .oneConsoleTabContainer,
-        .tabsetHeader.slds-context-bar > .slds-context-bar__primary,
-        .slds-context-bar.slds-context-bar_tabs > .slds-context-bar__primary {
-          border-bottom: 1px solid ${baseBorder} !important;
-        }
-        .oneWorkspaceNavigationTabs .oneConsoleTabContainer,
-        .oneWorkspaceNavigationTabs .navexConsoleTabContainer,
-        .navexWorkspaceManager .tabBarContainer,
-        .navexConsoleTabContainer .tabBarContainer,
-        .tabBarContainer,
-        ul.tabBarItems {
-          border-bottom: none !important;
-          border-top: none !important;
-        }
-
-        /* Console workspace active tab - single crisp 2px top indicator, no border duplication */
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem,
-        .tabBarContainer ul.tabBarItems > li.tabItem {
-          border-top: none !important;
-          border-bottom: none !important;
-        }
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.active::before {
-          background-color: ${accent} !important;
-          height: 2px !important;
-          top: 0 !important;
-        }
-
-        /* Subtabs Bar */
-        .subtabContainer,
-        .subtabs,
-        .slds-sub-tabs,
-        ul.subtabs {
-          border-bottom: 1px solid ${baseBorder} !important;
-        }
-        ul.subtabs > li.tabItem,
-        .subtabs li.tabItem,
-        .slds-sub-tabs__item {
-          border-top: none !important;
-          border-bottom: none !important;
-        }
-        ul.subtabs > li.tabItem.slds-is-active::before,
-        .subtabs li.tabItem.slds-is-active::before,
-        .slds-sub-tabs__item.slds-is-active::before {
-          background-color: ${accent} !important;
-          height: 2px !important;
-        }
-
-        /* App Launcher horizontal centering within container */
-        .appLauncher,
-        .slds-context-bar__icon-action {
-          display: inline-flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-        }
-
-        .appLauncher one-app-launcher-header,
-        one-app-launcher-header {
-          display: inline-flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-          margin: 0 auto !important;
-        }
-
-        .slds-icon-waffle_container,
-        button.slds-icon-waffle_container,
-        .appLauncher button.slds-button,
-        .appLauncher .slds-context-bar__button {
-          margin: 0 auto !important;
-          padding: 0 !important;
-          display: inline-flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-        }
-
-        .slds-icon-waffle {
-          margin: 0 auto !important;
-        }
-      `;
-    }
-
-    // Comprehensive Theme Coverage (Gruvbox, Solarized, Nord, Dracula, One Dark, etc.)
-    if (themeKey !== 'classic' && baseTheme) {
-      css += `
-        :root {
-          /* SLDS Global Neutral Tokens */
-          --slds-g-color-neutral-base-100: ${baseTheme.bg} !important;
-          --slds-g-color-neutral-base-95: ${baseTheme.surface} !important;
-          --slds-g-color-neutral-base-90: ${baseTheme.surfaceHeader} !important;
-          --slds-g-color-neutral-base-80: ${baseTheme.border} !important;
-          --slds-g-color-neutral-base-60: ${baseTheme.textMuted} !important;
-          --slds-g-color-neutral-base-50: ${baseTheme.textMuted} !important;
-          --slds-g-color-neutral-base-40: ${baseTheme.textMuted} !important;
-          --slds-g-color-neutral-base-30: ${baseTheme.text} !important;
-          --slds-g-color-neutral-base-25: ${baseTheme.text} !important;
-          --slds-g-color-neutral-base-20: ${baseTheme.text} !important;
-          --slds-g-color-neutral-base-15: ${baseTheme.text} !important;
-          --slds-g-color-neutral-base-10: ${baseTheme.text} !important;
-          --slds-g-color-on-surface-1: ${baseTheme.text} !important;
-          --slds-g-color-on-surface-2: ${baseTheme.text} !important;
-          --slds-g-color-on-surface-3: ${baseTheme.textMuted} !important;
-
-          /* Lightning Web Component (LWC) Global Design Tokens */
-          --lwc-colorBackground: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundAlt: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundShade: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundRowHover: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundRowSelected: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundButtonDefault: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundButtonDefaultHover: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundButtonBrand: ${accent} !important;
-          --lwc-colorBackgroundInput: ${baseTheme.bg} !important;
-          --lwc-colorBackgroundCard: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundCardHeader: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundCardFooter: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundModal: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundModalHeader: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundModalFooter: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundToolbar: ${baseTheme.surfaceHeader} !important;
-          --lwc-colorBackgroundPopover: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundToast: ${baseTheme.surface} !important;
-          --lwc-colorBackgroundHighlight: ${accentTint} !important;
-
-          --lwc-colorBorder: ${baseTheme.border} !important;
-          --lwc-colorBorderSeparator: ${baseTheme.border} !important;
-          --lwc-colorBorderCard: ${baseTheme.border} !important;
-          --lwc-colorBorderInput: ${baseTheme.border} !important;
-          --lwc-colorBorderButtonDefault: ${baseTheme.border} !important;
-
-          --lwc-colorTextDefault: ${baseTheme.text} !important;
-          --lwc-colorTextLabel: ${baseTheme.textMuted} !important;
-          --lwc-colorTextWeak: ${baseTheme.textMuted} !important;
-          --lwc-colorTextPlaceholder: ${baseTheme.textMuted} !important;
-          --lwc-colorTextLink: ${accent} !important;
-          --lwc-brandAccessible: ${accent} !important;
-          --lwc-brandAccessibleActive: ${accent} !important;
-          --lwc-brandTextLink: ${accent} !important;
-          --slds-s-navigation-color-background-active: ${baseTheme.surface} !important;
-          --slds-s-navigation-color-active: ${accent} !important;
-          --lwc-colorTextIconDefault: ${baseTheme.textMuted} !important;
-          --lwc-colorTextButtonDefault: ${baseTheme.text} !important;
-          --slds-c-output-text-color: ${baseTheme.text} !important;
-
-          /* SLDS Component Design Tokens */
-          --slds-c-card-color-background: ${baseTheme.surface} !important;
-          --slds-c-card-header-color-background: ${baseTheme.surface} !important;
-          --slds-c-card-footer-color-background: ${baseTheme.surface} !important;
-          --slds-c-card-text-color: ${baseTheme.text} !important;
-          --slds-c-card-color-border: ${baseTheme.border} !important;
-
-          --slds-c-page-header-color-background: ${baseTheme.surface} !important;
-          --slds-c-page-header-text-color: ${baseTheme.text} !important;
-          --slds-c-page-header-color-border: ${baseTheme.border} !important;
-
-          --slds-c-modal-color-background: ${baseTheme.surface} !important;
-          --slds-c-modal-header-color-background: ${baseTheme.surfaceHeader} !important;
-          --slds-c-modal-footer-color-background: ${baseTheme.surfaceHeader} !important;
-          --slds-c-modal-text-color: ${baseTheme.text} !important;
-
-          --slds-c-input-color-background: ${baseTheme.bg} !important;
-          --slds-c-input-text-color: ${baseTheme.text} !important;
-          --slds-c-input-color-border: ${baseTheme.border} !important;
-
-          --slds-c-tile-color-background: ${baseTheme.surface} !important;
-          --slds-c-tile-color-border: ${baseTheme.border} !important;
-
-          /* SLDS Surface, Panel, Illustration & Search Design Tokens */
-          --slds-g-color-surface-container: ${baseTheme.surface} !important;
-          --slds-g-color-surface-container-screen: ${baseTheme.surface} !important;
-          --slds-g-color-surface-container-low: ${baseTheme.surface} !important;
-          --slds-g-color-surface-container-lowest: ${baseTheme.surface} !important;
-          --slds-g-color-surface-container-high: ${baseTheme.surfaceHeader} !important;
-          --slds-g-color-surface-container-highest: ${baseTheme.surfaceHeader} !important;
-          --slds-g-color-surface-base: ${baseTheme.surface} !important;
-          --slds-g-color-surface-base-alt: ${baseTheme.surfaceHeader} !important;
-          --slds-c-illustration-color-background: ${baseTheme.surface} !important;
-          --slds-c-panel-color-background: ${baseTheme.surface} !important;
-          --slds-c-empty-state-color-background: ${baseTheme.surface} !important;
-          --slds-c-split-view-color-background: ${baseTheme.surface} !important;
-          --slds-c-popover-color-background: ${baseTheme.surface} !important;
-          --slds-c-combobox-color-background: ${baseTheme.bg} !important;
-          --slds-c-listbox-color-background: ${baseTheme.surface} !important;
-          --slds-s-menu-item-color-background-active: ${hoverBg} !important;
-          --lwc-colorBackgroundDark: ${hoverBg} !important;
-          --slds-c-listbox-item-color-background-hover: ${hoverBg} !important;
-          --slds-c-listbox-item-color-background-focus: ${hoverBg} !important;
-          --slds-c-listbox-option-color-background-hover: ${hoverBg} !important;
-          --slds-c-listbox-option-color-background-focus: ${hoverBg} !important;
-          --slds-c-listbox-item-color-background-active: ${hoverBg} !important;
-          --slds-c-listbox-item-color-background-selected: ${hoverBg} !important;
-          --slds-c-listbox-option-color-background-selected: ${hoverBg} !important;
-          --slds-g-color-surface-container-high-hover: ${hoverBg} !important;
-          --slds-g-color-surface-container-highest-hover: ${hoverBg} !important;
-          --slds-g-color-surface-hover: ${hoverBg} !important;
-          --lwc-colorBackgroundRowHover: ${hoverBg} !important;
-          --lwc-colorBackgroundRowSelected: ${hoverBg} !important;
-          --lwc-colorBackgroundRowActive: ${hoverBg} !important;
-
-          --slds-c-accordion-color-background: ${baseTheme.surface} !important;
-          --slds-c-accordion-header-color-background: ${baseTheme.surface} !important;
-
-          --slds-c-tabs-item-color-background: ${baseTheme.surface} !important;
-          --slds-c-tabs-content-color-background: ${baseTheme.surface} !important;
-
-          --slds-c-button-neutral-color-background: ${baseTheme.surface} !important;
-          --slds-c-button-neutral-color-border: ${baseTheme.border} !important;
-          --slds-c-button-neutral-text-color: ${baseTheme.text} !important;
-
-          --slds-c-pill-color-background: ${baseTheme.surfaceHeader} !important;
-          --slds-c-pill-color-border: ${baseTheme.border} !important;
-          --slds-c-pill-text-color: ${baseTheme.text} !important;
-
-          --sf-qv-bg: ${baseTheme.surface} !important;
-          --sf-qv-border: ${baseTheme.border} !important;
-          --sf-qv-text: ${baseTheme.text} !important;
-          --sf-qv-muted: ${baseTheme.textMuted} !important;
-          --sf-qv-hover: ${baseTheme.surfaceHeader} !important;
-          --sf-pinned-tab-hover-bg: ${baseTheme.surface} !important;
-          --sf-nav-divider-color: ${baseTheme.border} !important;
-        }
-
-        /* Universal Themed Scrollbars (Firefox & WebKit) */
-        * {
-          scrollbar-color: ${baseTheme.border} ${baseTheme.surfaceHeader} !important;
-          scrollbar-width: thin !important;
-        }
-        ::-webkit-scrollbar {
-          width: 8px !important;
-          height: 8px !important;
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-        ::-webkit-scrollbar-track {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-        ::-webkit-scrollbar-thumb {
-          background-color: ${baseTheme.border} !important;
-          border-radius: 4px !important;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-          background-color: ${baseTheme.textMuted} !important;
-        }
-        ::-webkit-scrollbar-corner {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        /* Global Canvas & Workspace Background */
-        html, body,
-        .desktop,
-        .oneAlohaPage,
-        .alohaPage,
-        .oneWorkspace,
-        .oneContent,
-        .center.oneCenterStage,
-        .flexipageBase,
-        .flexipageComponent,
-        .flexipagePage,
-        .flexipageRoot,
-        .navexWorkspaceManager,
-        .navexConsoleTabContainer,
-        .oneConsoleTabContainer,
-        div[class*="viewport"],
-        .slds-template__container,
-        .viewport {
-          background-color: ${baseTheme.bg} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Global Header (Search bar, setup gear, bell, profile) */
-        header.slds-global-header,
-        .slds-global-header {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Standard App Navigation Context Bar */
-        one-app-nav-bar,
-        one-app-nav-bar .slds-context-bar,
-        nav.slds-context-bar,
-        .slds-context-bar {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        /* Lightning Console Workspace Tab Header shares surfaceHeader with the tab strip */
-        .tabsetHeader.slds-context-bar,
-        .slds-context-bar.slds-context-bar_tabs,
-        .tabsetHeader.slds-context-bar > .slds-context-bar__primary,
-        .slds-context-bar.slds-context-bar_tabs > .slds-context-bar__primary {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        one-app-nav-bar .slds-context-bar__item,
-        one-app-nav-bar .slds-context-bar__item a,
-        .slds-context-bar__item a {
-          color: ${baseTheme.text} !important;
-        }
-        one-app-nav-bar .slds-context-bar__item:hover,
-        one-app-nav-bar .slds-context-bar__item.slds-is-active {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-        one-app-nav-bar .slds-context-bar__icon-action,
-        one-app-nav-bar .slds-context-bar__dropdown-trigger,
-        one-app-nav-bar .slds-button:not(.slds-dropdown *) {
-          background: transparent !important;
-          background-color: transparent !important;
-          border: none !important;
-        }
-
-        /* Console Workspace Tabs (Outer Tab Bar) Container */
-        .oneWorkspaceNavigationTabs,
-        .navexWorkspaceManager,
-        .navexConsoleTabContainer,
-        .navexConsoleTabContainer ul.tabBarItems,
-        .tabBarContainer,
-        .oneConsoleTabContainer {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Unfocused / Inactive Workspace Tabs */
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem,
-        .tabBarContainer ul.tabBarItems > li.tabItem,
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem:not(.slds-is-active):not(.active),
-        .tabBarContainer ul.tabBarItems > li.tabItem:not(.slds-is-active):not(.active) {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.textMuted} !important;
-          border-right: 1px solid ${baseTheme.border} !important;
-          border-left: none !important;
-          border-top: none !important;
-          border-bottom: none !important;
-        }
-
-        /* Unfocused Workspace Tabs Hover */
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem:not(.slds-is-active):not(.active):hover,
-        .tabBarContainer ul.tabBarItems > li.tabItem:not(.slds-is-active):not(.active):hover {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Focused / Active Workspace Tab */
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active,
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active,
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-has-focus,
-        .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active,
-        .tabBarContainer ul.tabBarItems > li.tabItem.active,
-        .tabBarContainer ul.tabBarItems > li.tabItem.slds-has-focus {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-right: 1px solid ${baseTheme.border} !important;
-          border-top: none !important;
-          border-bottom: none !important;
-        }
-
-        /* Subtabs (Inner Tabs) Container */
-        .subtabContainer,
-        .slds-sub-tabs,
-        ul.subtabs {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Unfocused / Inactive Subtabs */
-        ul.subtabs > li.tabItem,
-        .subtabs li.tabItem,
-        .slds-sub-tabs__item,
-        ul.subtabs > li.tabItem:not(.slds-is-active):not(.active),
-        .subtabs li.tabItem:not(.slds-is-active):not(.active),
-        .slds-sub-tabs__item:not(.slds-is-active) {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.textMuted} !important;
-          border-right: 1px solid ${baseTheme.border} !important;
-          border-top: none !important;
-          border-bottom: none !important;
-        }
-
-        /* Unfocused Subtabs Hover */
-        ul.subtabs > li.tabItem:not(.slds-is-active):not(.active):hover,
-        .subtabs li.tabItem:not(.slds-is-active):not(.active):hover,
-        .slds-sub-tabs__item:not(.slds-is-active):hover {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Focused / Active Subtab */
-        ul.subtabs > li.tabItem.slds-is-active,
-        ul.subtabs > li.tabItem.active,
-        ul.subtabs > li.tabItem.slds-has-focus,
-        .subtabs li.tabItem.slds-is-active,
-        .slds-sub-tabs__item.slds-is-active {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-right: 1px solid ${baseTheme.border} !important;
-          border-top: none !important;
-          border-bottom: none !important;
-        }
-
-        /* Transparent backgrounds for tab chrome elements ONLY (never wipe nested .slds-dropdown / .slds-popover / [role="menu"] panels) */
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        .tabBarContainer ul.tabBarItems > li.tabItem *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        ul.subtabs > li.tabItem *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        .subtabs li.tabItem *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        .slds-sub-tabs__item *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        .tabItem a.tabHeader,
-        .tabItem .tabHeader,
-        .tabItem .slds-context-bar__label-action,
-        .tabItem .slds-context-bar__icon-action,
-        .tabItem .slds-context-bar__button-action,
-        .tabItem .slds-context-bar__dropdown-trigger,
-        .tabItem .tabAction,
-        .tabItem .close,
-        .tabItem .title,
-        .tabItem .tabText,
-        .tabItem a:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]),
-        .tabItem span:not(.slds-dropdown *):not(.slds-popover *):not([role="menu"] *),
-        .tabItem button:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]),
-        .tabItem lightning-button-icon,
-        .tabItem lightning-primitive-icon,
-        .tabBarContainer .slds-button:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]),
-        .slds-sub-tabs__item a:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]),
-        .slds-sub-tabs__item .slds-context-bar__label-action,
-        .slds-sub-tabs__item .slds-context-bar__icon-action,
-        .slds-sub-tabs__item .slds-context-bar__button-action,
-        .slds-sub-tabs__item button:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]),
-        .slds-sub-tabs__item span:not(.slds-dropdown *):not(.slds-popover *):not([role="menu"] *) {
-          background: transparent !important;
-          background-color: transparent !important;
-          border: none !important;
-          box-shadow: none !important;
-        }
-
-        /* Ensure hover on tab preserves inner chrome transparency without clearing dropdown menus */
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem:hover *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        .tabBarContainer ul.tabBarItems > li.tabItem:hover *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        ul.subtabs > li.tabItem:hover *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        .subtabs li.tabItem:hover *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *),
-        .slds-sub-tabs__item:hover *:not(.slds-dropdown):not(.slds-dropdown *):not(.slds-popover):not(.slds-popover *):not([role="menu"]):not([role="menu"] *):not(.uiMenuList):not(.uiMenuList *) {
-          background: transparent !important;
-          background-color: transparent !important;
-        }
-
-        /* Text colors inside tabs */
-        .tabItem:not(.slds-is-active):not(.active) a:not(.slds-dropdown *):not([role="menuitem"]),
-        .tabItem:not(.slds-is-active):not(.active) .slds-truncate:not(.slds-dropdown *):not([role="menuitem"] *),
-        .slds-sub-tabs__item:not(.slds-is-active) a:not(.slds-dropdown *):not([role="menuitem"]),
-        .slds-sub-tabs__item:not(.slds-is-active) .slds-truncate:not(.slds-dropdown *):not([role="menuitem"] *) {
-          color: ${baseTheme.textMuted} !important;
-        }
-        .tabItem.slds-is-active a:not(.slds-dropdown *):not([role="menuitem"]),
-        .tabItem.slds-is-active .slds-truncate:not(.slds-dropdown *):not([role="menuitem"] *),
-        .tabItem.active a:not(.slds-dropdown *):not([role="menuitem"]),
-        .tabItem.active .slds-truncate:not(.slds-dropdown *):not([role="menuitem"] *),
-        .slds-sub-tabs__item.slds-is-active a:not(.slds-dropdown *):not([role="menuitem"]),
-        .slds-sub-tabs__item.slds-is-active .slds-truncate:not(.slds-dropdown *):not([role="menuitem"] *) {
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Dropdown arrow and close x SVG icons inside tabs */
-        .tabItem svg,
-        .tabItem .slds-button__icon,
-        .slds-sub-tabs__item svg,
-        .slds-sub-tabs__item .slds-button__icon {
-          fill: currentColor !important;
-          color: inherit !important;
-        }
-        .tabItem:not(.slds-is-active):not(.active) svg,
-        .tabItem:not(.slds-is-active):not(.active) .slds-button__icon,
-        .slds-sub-tabs__item:not(.slds-is-active) svg,
-        .slds-sub-tabs__item:not(.slds-is-active) .slds-button__icon {
-          fill: ${baseTheme.textMuted} !important;
-          color: ${baseTheme.textMuted} !important;
-        }
-        .tabItem.slds-is-active svg,
-        .tabItem.slds-is-active .slds-button__icon,
-        .tabItem.active svg,
-        .tabItem.active .slds-button__icon,
-        .slds-sub-tabs__item.slds-is-active svg,
-        .slds-sub-tabs__item.slds-is-active .slds-button__icon {
-          fill: ${baseTheme.text} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Hover on tab action buttons (dropdown arrow and close x button) */
-        .tabItem button:not(.slds-dropdown *):not([role="menuitem"]):hover,
-        .tabItem button.slds-button_icon:not(.slds-dropdown *):not([role="menuitem"]):hover,
-        .tabItem .slds-context-bar__button-action:hover,
-        .tabItem .close:hover,
-        .slds-sub-tabs__item button:not(.slds-dropdown *):not([role="menuitem"]):hover {
-          background-color: ${accentTint} !important;
-          color: ${accent} !important;
-          border-radius: 4px !important;
-        }
-        .tabItem button:hover svg,
-        .tabItem .close:hover svg,
-        .tabItem button.slds-button_icon:hover .slds-button__icon {
-          fill: ${accent} !important;
-          color: ${accent} !important;
-        }
-
-        /* Quick Views List View Dropdown Section & Bar */
-        .sf-quick-views-wrapper,
-        .sf-quick-header-row,
-        .sf-quick-list,
-        .sf-quick-item {
-          background: ${baseTheme.surface} !important;
-          background-color: ${baseTheme.surface} !important;
-          border-color: ${baseTheme.border} !important;
-          color: ${baseTheme.text} !important;
-        }
-        .sf-quick-views-wrapper {
-          border-bottom: 1px solid ${baseTheme.border} !important;
-        }
-        .sf-quick-header-title,
-        .sf-quick-count,
-        .sf-quick-control-btn {
-          color: ${baseTheme.textMuted} !important;
-        }
-        .sf-quick-item-label {
-          color: ${baseTheme.text} !important;
-        }
-        .sf-quick-item:hover,
-        .sf-quick-item.slds-is-selected {
-          background: ${baseTheme.surfaceHeader} !important;
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-        .sf-quick-item.slds-is-selected .sf-quick-item-label {
-          color: ${baseTheme.text} !important;
-        }
-        .sf-quick-control-btn:hover {
-          background: ${baseTheme.surfaceHeader} !important;
-          color: ${accent} !important;
-        }
-
-        /* Cards, Record Sections & Layouts */
-        .slds-card,
-        article.slds-card,
-        .slds-card__header,
-        .slds-card__body,
-        .slds-card__footer,
-        .forceRelatedListCardHeader,
-        .forceRelatedListPreviewGrid,
-        .slds-box,
-        .slds-box_small,
-        .slds-box_x-small,
-        .slds-panel,
-        .slds-panel__body,
-        .slds-panel__header,
-        records-record-layout-base,
-        records-record-layout-section,
-        records-highlights-details-item,
-        records-record-layout-item,
-        force-record-layout-base,
-        force-record-layout-section {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Page Headers & Record Highlights Panels */
-        .slds-page-header,
-        header.slds-page-header,
-        .slds-page-header_record-home,
-        .slds-page-header_object-home,
-        .slds-page-header__detail-row,
-        .pageHeader,
-        records-highlights2,
-        force-highlights2,
-        records-record-highlights2 {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Tabs & Tab Content */
-        .slds-tabs_default__content,
-        .slds-tabs_scoped__content,
-        .tabContent,
-        .slds-tabs_default__nav,
-        .slds-tabs_scoped__nav,
-        ul.slds-tabs_default__nav,
-        ul.slds-tabs_scoped__nav {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        .slds-tabs_default__item.slds-is-active a,
-        .slds-tabs_scoped__item.slds-is-active a,
-        .slds-tabs_default__item a,
-        .slds-tabs_scoped__item a {
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Publisher, Quick Actions & Action Tabs (Update, Email, Close, Post, etc.) */
-        .slds-tabs_card,
-        .slds-tabs_card__nav,
-        .slds-tabs_card__item,
-        .slds-tabs_card__link,
-        .slds-tabs_card__content,
-        .tabs__nav:not(.slds-path__nav),
-        ul.tabs__nav:not(.slds-path__nav),
-        .tabs__nav:not(.slds-path__nav) > li.tabHeader:not(.slds-path__item),
-        .tabs__nav:not(.slds-path__nav) > li.tabItem:not(.slds-path__item),
-        .cuf-publisher .tabHeader:not(.slds-path__item),
-        .cuf-publisher .tabItem:not(.slds-path__item),
-        .uiTabset,
-        .uiTab,
-        .uiTabHeader,
-        .cuf-publisher,
-        .cuf-publisherWrapper,
-        .cuf-scrollerInside,
-        .cuf-content,
-        .cuf-scroller,
-        .cuf-feedItemContainer,
-        .publisherContainer,
-        .oneQuickActionContainer,
-        .quickActionContainer,
-        .quickActionPanel,
-        .forceDetailPanel,
-        .forcePageBlock,
-        .forcePageBlockSection,
-        .forcePageBlockSectionRow,
-        .forcePageBlockItem,
-        .forceChatterPublisher,
-        .forceChatterPublisherQuickActions,
-        .forceChatterPublisherTextArea,
-        .forceChatterPublisherCollapsedState,
-        .cuf-publisherPlaceholder,
-        .cuf-collapsedContent,
-        .dummyTextArea,
-        .cuf-publisherTextArea,
-        .cuf-publisherCollapsed,
-        .cuf-placeholder,
-        .cuf-publisherContainer,
-        .cuf-editorWrapper,
-        .modal-body,
-        .actionBody,
-        .actionsContainer,
-        .slds-form,
-        .slds-form_stacked,
-        .slds-form_horizontal,
-        .slds-form-element,
-        .slds-form-element__control,
-        records-record-edit-form,
-        lightning-record-edit-form,
-        lightning-record-form,
-        records-base-record-form,
-        records-lwc-record-layout,
-        records-form-footer,
-        .slds-docked-form-footer,
-        .bottomBar,
-        .footerBackground,
-        .cuf-publisherShareButton,
-        .cuf-publisherAttachment,
-        runtime_platform_actionsQuickActionWrapper {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        .slds-tabs_card__item.slds-is-active,
-        .slds-tabs_card__item.slds-is-active .slds-tabs_card__link,
-        .slds-tabs_default__item.slds-is-active,
-        .slds-tabs_default__item.slds-is-active .slds-tabs_default__link,
-        .tabs__nav:not(.slds-path__nav) > li.tabHeader.active,
-        .tabs__nav:not(.slds-path__nav) > li.tabHeader.slds-is-active,
-        .tabs__nav:not(.slds-path__nav) > li.active,
-        .tabs__nav:not(.slds-path__nav) > li.slds-is-active,
-        .cuf-publisher .tabHeader.active:not(.slds-path__item),
-        .cuf-publisher .tabHeader.slds-is-active:not(.slds-path__item) {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        .slds-tabs_card__item:not(.slds-is-active),
-        .slds-tabs_default__item:not(.slds-is-active),
-        .tabs__nav:not(.slds-path__nav) > li.tabHeader:not(.active),
-        .tabs__nav:not(.slds-path__nav) > li:not(.active):not(.slds-is-active),
-        .cuf-publisher .tabHeader:not(.active):not(.slds-path__item) {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.textMuted} !important;
-        }
-
-        .slds-tabs_card__item a,
-        .slds-tabs_card__link,
-        .slds-tabs_default__link,
-        .tabs__nav:not(.slds-path__nav) a,
-        .cuf-publisher .tabHeader a {
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Rich Text Editors, Quill & CKEditor inside Publishers */
-        .slds-rich-text-editor,
-        .slds-rich-text-editor__toolbar,
-        .slds-rich-text-editor__textarea,
-        .slds-rich-text-editor__content,
-        .slds-rich-text-area__content,
-        lightning-input-rich-text,
-        lightning-rich-text-editor,
-        .ql-toolbar,
-        .ql-container,
-        .ql-editor,
-        .cke,
-        .cke_inner,
-        .cke_contents,
-        .cke_top,
-        .cke_bottom,
-        .cke_reset,
-        .cuf-ckeditor {
-          background-color: ${baseTheme.bg} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        .slds-rich-text-editor__toolbar,
-        .ql-toolbar,
-        .cke_top {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          border-bottom-color: ${baseTheme.border} !important;
-        }
-
-        .ql-snow .ql-stroke {
-          stroke: ${baseTheme.text} !important;
-        }
-        .ql-snow .ql-fill {
-          fill: ${baseTheme.text} !important;
-        }
-        .ql-snow .ql-picker {
-          color: ${baseTheme.text} !important;
-        }
-        .ql-snow .ql-picker-options {
-          background-color: ${baseTheme.surface} !important;
-          border-color: ${baseTheme.border} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Docked Composers (Email, Log Call, etc.) */
-        .slds-docked-composer,
-        .slds-docked-composer__header,
-        .slds-docked-composer__body,
-        .slds-docked-composer__footer,
-        .slds-docked-composer__toolbar,
-        .dockedComposerContainer,
-        lightning-docked-composer-panel {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        .slds-docked-composer__header {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        /* Chatter Feed Filters & Filter Dropdown (All Updates, Text Posts, Status Changes, Private Answers, Emails, Community Answers, etc.) */
-        .forceChatterFeedFilterHeader,
-        .forceChatterFeedInnerFilter,
-        .cuf-feedFilters,
-        .feedFilterContainer,
-        .feedFilterDropdown,
-        .uiMenuList,
-        .uiPopupMenuList,
-        .popupMenu,
-        .popupTargetContainer .uiMenuList,
-        .popupTargetContainer .uiPopupMenuList,
-        div[role="menu"],
-        ul[role="menu"],
-        .forceChatterFeedFilterHeader .slds-dropdown,
-        .feedFilterDropdown .slds-dropdown,
-        .cuf-feedFilters .slds-dropdown,
-        .cuf-filterPill,
-        .forceChatterFeedFilterPills,
-        .slds-pill,
-        .slds-pill_container {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        .cuf-filterPill,
-        .slds-pill {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        .uiMenuItem,
-        .uiMenuItem > a,
-        .uiMenuItem > span,
-        li[role="presentation"] > a[role="menuitem"],
-        li[role="presentation"] > span[role="menuitem"],
-        a[role="menuitem"],
-        .forceChatterFeedFilterHeader .slds-dropdown__item,
-        .forceChatterFeedFilterHeader .slds-dropdown__item > a,
-        .feedFilterDropdown .slds-dropdown__item,
-        .feedFilterDropdown .slds-dropdown__item > a,
-        .cuf-feedFilters .slds-dropdown__item,
-        .cuf-feedFilters .slds-dropdown__item > a,
-        .slds-dropdown__item,
-        .slds-dropdown__item > a,
-        .slds-dropdown__item > a:hover,
-        .slds-dropdown__item > a:focus,
-        .slds-listbox__option,
-        .slds-listbox__option:hover {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        .uiMenuItem:hover,
-        .uiMenuItem > a:hover,
-        .uiMenuItem.selected,
-        .uiMenuItem.selected > a,
-        li[role="presentation"]:hover > a[role="menuitem"],
-        a[role="menuitem"]:hover,
-        a[role="menuitem"]:focus,
-        .forceChatterFeedFilterHeader .slds-dropdown__item:hover > a,
-        .feedFilterDropdown .slds-dropdown__item:hover > a,
-        .cuf-feedFilters .slds-dropdown__item:hover > a,
-        .forceChatterFeedFilterHeader .slds-dropdown__item.slds-is-selected > a,
-        .feedFilterDropdown .slds-dropdown__item.slds-is-selected > a,
-        .slds-dropdown__item:hover > a,
-        .slds-dropdown__item.slds-is-selected > a,
-        .slds-listbox__option:hover,
-        .slds-listbox__option.slds-is-selected {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${accent} !important;
-        }
-
-        /* Chatter Feed Items, Posts, and Comments */
-        .slds-feed,
-        .slds-feed__list,
-        .slds-feed__item,
-        .forceChatterFeed,
-        .forceChatterFeedBody,
-        .forceChatterFeedInnerWrapper,
-        .forceChatterFeedDesktop,
-        .forceChatterFeedItem,
-        .cuf-feedItem,
-        .forceChatterFeedItemBody,
-        .cuf-feedItemBody,
-        .slds-post,
-        .slds-post__header,
-        .slds-post__content,
-        .slds-post__footer,
-        .forceChatterFeedItemComments,
-        .cuf-comment,
-        .forceChatterComment,
-        .slds-comment,
-        .slds-comment__content,
-        .forceChatterMessageSegment,
-        .forceChatterFeedAuxBody,
-        .forceChatterEntityShareAuxBody,
-        .cuf-entitySharePost,
-        .cuf-feedItemContainer,
-        .cuf-feedItemAction,
-        .cuf-feedItemComments {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        .forceChatterFeedItemComments,
-        .forceChatterComment,
-        .slds-comment,
-        .cuf-comment {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        .slds-feed p,
-        .slds-feed span,
-        .forceChatterFeedItem p,
-        .forceChatterFeedItem span,
-        .slds-post p,
-        .slds-post span,
-        .cuf-feedItem p,
-        .cuf-feedItem span {
-          color: ${baseTheme.text};
-        }
-
-        /* Agentforce Recommendations & Einstein Panels */
-        lightning-recommendation-panel,
-        runtime_commerce_einstein,
-        forceEinstein,
-        einstein-recommendation-panel,
-        runtime_sales_einstein,
-        runtime_service_einstein,
-        einstein-panel,
-        .einstein-card,
-        lightning-next-best-action,
-        force-next-best-action,
-        c-next-best-action,
-        c-agentforce-recommendations,
-        div[class*="recommendation" i],
-        div[class*="agentforce" i],
-        div[class*="einstein" i],
-        article[class*="recommendation" i],
-        article[class*="agentforce" i],
-        article[class*="einstein" i],
-        section[class*="recommendation" i],
-        section[class*="agentforce" i],
-        section[class*="einstein" i],
-        .agentforce-recommendation-card,
-        .runtime_platform_actionsEinsteinRecommendationsCard,
-        .recommendation-card,
-        .slds-tile,
-        .slds-tile_board {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Search Knowledge - Whole Box, Container, and Card Header */
-        .forceKnowledgeSearchBox,
-        .knowledgeSearchBox,
-        .knowledgeSearchBoxContainer,
-        .searchKnowledge,
-        .searchBoxContainer,
-        knowledge-search-box,
-        force-knowledge-search-box,
-        runtime_service_knowledgeSearchBox,
-        div[class*="knowledgeSearch" i],
-        div[class*="KnowledgeSearch" i],
-        div[class*="searchKnowledge" i],
-        div[class*="SearchKnowledge" i],
-        div[class*="knowledge-search" i],
-        div[class*="search-knowledge" i],
-        div[class*="knowledgeSearchBox" i],
-        div[class*="KnowledgeSearchBox" i],
-        div[class*="forceKnowledgeSearch" i],
-        div[class*="forceKnowledgeSearchBox" i],
-        div[class*="knowledge" i] .slds-combobox_container,
-        div[class*="knowledge" i] .slds-combobox,
-        div[class*="knowledge" i] .slds-combobox__form-element,
-        div[class*="knowledge" i] .slds-input-has-icon,
-        div[class*="knowledge" i] .slds-form-element,
-        div[class*="knowledge" i] .slds-form-element__control,
-        div[class*="Knowledge" i] .slds-combobox_container,
-        div[class*="Knowledge" i] .slds-combobox,
-        div[class*="Knowledge" i] .slds-combobox__form-element,
-        div[class*="Knowledge" i] .slds-input-has-icon,
-        div[class*="Knowledge" i] .slds-form-element,
-        div[class*="Knowledge" i] .slds-form-element__control,
-        article[class*="knowledge" i] .slds-card__header,
-        article[class*="knowledge" i] .slds-combobox_container,
-        article[class*="knowledge" i] .slds-combobox,
-        article[class*="knowledge" i] .slds-combobox__form-element,
-        article[class*="knowledge" i] .slds-input-has-icon,
-        article[class*="knowledge" i] .slds-form-element,
-        article[class*="knowledge" i] .slds-form-element__control,
-        article[class*="Knowledge" i] .slds-card__header,
-        article[class*="Knowledge" i] .slds-combobox_container,
-        article[class*="Knowledge" i] .slds-combobox,
-        article[class*="Knowledge" i] .slds-combobox__form-element,
-        article[class*="Knowledge" i] .slds-input-has-icon,
-        article[class*="Knowledge" i] .slds-form-element,
-        article[class*="Knowledge" i] .slds-form-element__control,
-        div:has(> input[placeholder*="Knowledge" i]),
-        div:has(> * > input[placeholder*="Knowledge" i]),
-        div:has(> * > * > input[placeholder*="Knowledge" i]),
-        .slds-input-has-icon:has(input[placeholder*="Knowledge" i]),
-        .slds-form-element__control:has(input[placeholder*="Knowledge" i]),
-        .slds-form-element:has(input[placeholder*="Knowledge" i]),
-        .slds-combobox:has(input[placeholder*="Knowledge" i]),
-        .slds-combobox_container:has(input[placeholder*="Knowledge" i]),
-        .slds-combobox__form-element:has(input[placeholder*="Knowledge" i]),
-        lightning-grouped-combobox:has(input[placeholder*="Knowledge" i]),
-        lightning-base-combobox:has(input[placeholder*="Knowledge" i]),
-        lightning-input:has(input[placeholder*="Knowledge" i]),
-        .slds-card__header:has(input[placeholder*="Knowledge" i]),
-        header:has(input[placeholder*="Knowledge" i]),
-        article:has(input[placeholder*="Knowledge" i]) .slds-card__header,
-        div:has(> input[aria-label*="Knowledge" i]),
-        div:has(> * > input[aria-label*="Knowledge" i]),
-        .slds-input-has-icon:has(input[aria-label*="Knowledge" i]),
-        .slds-form-element__control:has(input[aria-label*="Knowledge" i]),
-        .slds-form-element:has(input[aria-label*="Knowledge" i]),
-        .slds-combobox:has(input[aria-label*="Knowledge" i]),
-        .slds-combobox_container:has(input[aria-label*="Knowledge" i]),
-        .slds-combobox__form-element:has(input[aria-label*="Knowledge" i]) {
-          background-color: ${baseTheme.surface} !important;
-          background: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Search Knowledge Text Input (The entry field itself - matching the outer box) */
-        input[placeholder*="Knowledge" i],
-        input[aria-label*="Knowledge" i],
-        input[title*="Knowledge" i],
-        .forceKnowledgeSearchBox input,
-        .knowledgeSearchBox input,
-        div[class*="knowledge" i] input,
-        div[class*="Knowledge" i] input,
-        div[class*="knowledge" i] .slds-input,
-        div[class*="Knowledge" i] .slds-input,
-        div:has(> input[placeholder*="Knowledge" i]) input,
-        .slds-combobox_container:has(input[placeholder*="Knowledge" i]) input {
-          background-color: ${baseTheme.surface} !important;
-          background: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        input[placeholder*="Knowledge" i]::placeholder,
-        div[class*="knowledge" i] input::placeholder,
-        div[class*="Knowledge" i] input::placeholder {
-          color: ${baseTheme.textMuted} !important;
-        }
-
-        /* Search Knowledge Icons */
-        .forceKnowledgeSearchBox svg,
-        .knowledgeSearchBox svg,
-        div[class*="knowledge" i] .slds-input__icon,
-        div[class*="knowledge" i] .slds-input-has-icon svg,
-        div[class*="Knowledge" i] .slds-input__icon,
-        div[class*="Knowledge" i] .slds-input-has-icon svg,
-        .slds-input-has-icon:has(input[placeholder*="Knowledge" i]) svg,
-        .slds-input-has-icon:has(input[placeholder*="Knowledge" i]) .slds-input__icon {
-          background: transparent !important;
-          fill: ${baseTheme.textMuted} !important;
-          stroke: ${baseTheme.textMuted} !important;
-        }
-
-        /* Suggested Articles & Knowledge Recommendations - Containers and Each Entry */
-        knowledge-suggested-articles,
-        lightning-suggested-articles,
-        forceKnowledgeSuggestedArticles,
-        forceKnowledgeArticleSuggestion,
-        articles-suggested-articles,
-        knowledge-article-suggestion-box,
-        knowledge-article-suggestion,
-        runtime_service_knowledgeSuggestedArticles,
-        einsteinArticleRecommendations,
-        .forceKnowledgeSuggestedArticles,
-        .forceKnowledgeArticleSuggestionCard,
-        .forceKnowledgeArticleSuggestionItem,
-        .knowledgeArticleSuggestionItem,
-        .knowledgeArticleItem,
-        .suggestedArticleItem,
-        .articleSuggestionItem,
-        .knowledgeArticleCard,
-        .suggested-article-item,
-        .suggestedArticle,
-        .articleItem,
-        .articleSummary,
-        .knowledgeSuggestedArticles,
-        .suggestedArticles,
-        .suggestedArticleItem,
-        .suggested-articles-container,
-        .suggested-article,
-        .suggested-article-item,
-        .knowledge-article-card,
-        .knowledge-article-item,
-        div[class*="suggestedArticle" i],
-        div[class*="suggested-article" i],
-        div[class*="suggested_article" i],
-        div[class*="articleSuggestion" i],
-        div[class*="article-suggestion" i],
-        article[class*="suggested" i],
-        article[class*="article" i],
-        section[class*="suggested" i],
-        /* Each individual entry within Suggested Articles / Knowledge */
-        div[class*="knowledge" i] li,
-        div[class*="Knowledge" i] li,
-        div[class*="suggested" i] li,
-        div[class*="Suggested" i] li,
-        div[class*="article" i] li,
-        div[class*="Article" i] li,
-        div[class*="knowledge" i] .slds-item,
-        div[class*="Knowledge" i] .slds-item,
-        div[class*="suggested" i] .slds-item,
-        div[class*="Suggested" i] .slds-item,
-        div[class*="article" i] .slds-item,
-        div[class*="Article" i] .slds-item,
-        div[class*="knowledge" i] .slds-list__item,
-        div[class*="Knowledge" i] .slds-list__item,
-        div[class*="suggested" i] .slds-list__item,
-        div[class*="Suggested" i] .slds-list__item,
-        div[class*="article" i] .slds-list__item,
-        div[class*="Article" i] .slds-list__item,
-        div[class*="knowledge" i] .slds-tile,
-        div[class*="Knowledge" i] .slds-tile,
-        div[class*="suggested" i] .slds-tile,
-        div[class*="Suggested" i] .slds-tile,
-        div[class*="article" i] .slds-tile,
-        div[class*="Article" i] .slds-tile,
-        div[class*="knowledge" i] .slds-box,
-        div[class*="Knowledge" i] .slds-box,
-        div[class*="suggested" i] .slds-box,
-        div[class*="Suggested" i] .slds-box,
-        div[class*="article" i] .slds-box,
-        div[class*="Article" i] .slds-box,
-        div[class*="knowledge" i] article,
-        div[class*="Knowledge" i] article,
-        div[class*="suggested" i] article,
-        div[class*="Suggested" i] article,
-        div[class*="article" i] article,
-        div[class*="Article" i] article,
-        div[class*="knowledge" i] .slds-card,
-        div[class*="Knowledge" i] .slds-card,
-        div[class*="suggested" i] .slds-card,
-        div[class*="Suggested" i] .slds-card,
-        div[class*="article" i] .slds-card,
-        div[class*="Article" i] .slds-card,
-        div[class*="knowledge" i] .slds-media__body,
-        div[class*="Knowledge" i] .slds-media__body,
-        div[class*="suggested" i] .slds-media__body,
-        div[class*="Suggested" i] .slds-media__body,
-        div[class*="knowledge" i] .slds-media__figure,
-        div[class*="suggested" i] .slds-media__figure {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Hover states on individual suggested article entries */
-        .forceKnowledgeArticleSuggestionItem:hover,
-        .knowledgeArticleSuggestionItem:hover,
-        .knowledgeArticleItem:hover,
-        .suggestedArticleItem:hover,
-        .suggested-article-item:hover,
-        div[class*="knowledge" i] li:hover,
-        div[class*="Knowledge" i] li:hover,
-        div[class*="suggested" i] li:hover,
-        div[class*="Suggested" i] li:hover {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        /* Article titles and links inside suggested articles */
-        div[class*="knowledge" i] a,
-        div[class*="Knowledge" i] a,
-        div[class*="suggested" i] a,
-        div[class*="Suggested" i] a,
-        .forceKnowledgeArticleSuggestionItem a,
-        .knowledgeArticleItem a,
-        .articleSuggestionItem a,
-        .suggestedArticleItem a {
-          color: ${accent} !important;
-        }
-
-        /* Accordions, Activity Timelines & Detail Sections */
-        .slds-accordion,
-        .slds-accordion__section,
-        .slds-accordion__summary-action,
-        .slds-accordion__content,
-        .slds-section,
-        .slds-section__title,
-        .slds-section__title-action,
-        .slds-section__content,
-        .test-id__section,
-        .slds-timeline,
-        .slds-timeline__item,
-        .slds-timeline__actions,
-        .slds-activity-timeline,
-        .slds-timeline__item_expandable {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        .slds-accordion__summary-action:hover,
-        .slds-section__title-action:hover {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        /* Tables, Grid Rows & List Views */
-        .slds-table,
-        table.slds-table,
-        .slds-table_bordered,
-        .slds-table_edit,
-        .uiVirtualDataTable,
-        lightning-datatable,
-        lightning-primitive-datatable {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        table.slds-table thead th,
-        .slds-table thead th,
-        table.slds-table th {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.textMuted} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        table.slds-table tbody tr,
-        table.slds-table tbody td,
-        .slds-table tbody td {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        table.slds-table tbody tr:hover > td,
-        table.slds-table tbody tr:hover > th,
-        table.slds-table tbody tr.slds-is-selected > td {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        /* Form Inputs, Dropdowns & Textareas */
-        input.slds-input,
-        textarea.slds-textarea,
-        select.slds-select,
-        .slds-combobox__input,
-        .slds-input_faux,
-        .slds-combobox {
-          background-color: ${baseTheme.bg} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        input.slds-input::placeholder,
-        textarea.slds-textarea::placeholder {
-          color: ${baseTheme.textMuted} !important;
-        }
-
-        /* Modals, Popovers & Dropdown Menus */
-        .slds-modal__container,
-        .slds-modal__content,
-        .slds-popover,
-        .slds-popover__body,
-        .slds-dropdown,
-        .slds-dropdown-trigger_click .slds-dropdown,
-        .slds-dropdown_fluid,
-        .slds-dropdown_left,
-        .slds-dropdown_right {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        .slds-modal__header,
-        .slds-modal__footer,
-        .slds-popover__header,
-        .slds-popover__footer {
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Global Search & Einstein Search Assistant (Left results pane, Right tips/guidance pane, and dialog) */
-        search_assistant-assistant-dialog,
-        search_assistant-content-container,
-        search_assistant-instant-results-list,
-        search_assistant-empty-state,
-        search_assistant-preview,
-        search_assistant-natural-language-preview,
-        force-search-assistant,
-        force-search-assistant-layout,
-        force-search-assistant-results,
-        force-search-natural-language-help,
-        force-search-instant-result-item,
-        .slds-theme_default,
-        .slds-theme--default,
-        .slds-theme_shade,
-        .slds-theme--shade,
-        .slds-illustration,
-        .slds-illustration_large,
-        .slds-illustration_small,
-        .slds-empty-state,
-        .slds-box,
-        .forceSearchAssistant,
-        .forceSearchAssistantLayout,
-        .forceSearchAssistantDialog,
-        .forceSearchInstantResults,
-        .forceSearchGlobalSearch,
-        .forceSearchNaturalLanguageHelp,
-        .forceSearchAssistantNaturalLanguage,
-        [class*="searchAssistant" i],
-        [class*="SearchAssistant" i],
-        [class*="search-assistant" i],
-        [class*="assistantResults" i],
-        [class*="assistantPreview" i],
-        [class*="assistantTips" i],
-        [class*="assistantRight" i],
-        [class*="searchTips" i],
-        [class*="SearchTips" i],
-        [class*="searchHelp" i],
-        [class*="SearchHelp" i],
-        [class*="doMoreWithSearch" i],
-        [class*="DoMoreWithSearch" i],
-        [class*="instantResult" i],
-        [class*="InstantResult" i],
-        [class*="search-preview" i],
-        [class*="search-tips" i],
-        [class*="search-results" i],
-        [class*="searchPreview" i],
-        [class*="searchResults" i],
-        .search-results-pane,
-        .search-preview-pane,
-        .searchResultsPane,
-        .searchPreviewPane,
-        .slds-search-results,
-        .slds-search-assistant,
-        .results-pane,
-        .preview-pane {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        /* Search Assistant Right Pane Empty State ("Do more with Search!") & Illustration */
-        search_assistant-empty-state,
-        search_assistant-empty-state *,
-        search_assistant-preview,
-        search_assistant-preview *,
-        search_assistant-content-container,
-        search_assistant-content-container .slds-col,
-        search_assistant-content-container .slds-grid,
-        [class*="searchAssistant" i] .slds-split-view__detail,
-        [class*="searchAssistant" i] .slds-split-view__content,
-        [class*="searchAssistant" i] .slds-modal__content,
-        [class*="searchAssistant" i] .slds-col,
-        [class*="searchAssistant" i] .slds-grow,
-        [class*="searchAssistant" i] .slds-scrollable_y,
-        [class*="searchAssistant" i] .slds-scrollable,
-        [class*="searchAssistant" i] .slds-illustration,
-        [class*="searchAssistant" i] .slds-empty-state,
-        [class*="searchAssistant" i] .slds-box,
-        [class*="searchAssistant" i] .slds-text-longform,
-        [class*="searchAssistant" i] .slds-rich-text-editor__output,
-        [class*="searchAssistant" i] div[class*="empty" i],
-        [class*="searchAssistant" i] div[class*="preview" i],
-        [class*="searchAssistant" i] div[class*="detail" i],
-        [class*="searchAssistant" i] div[class*="right" i],
-        [class*="searchAssistant" i] div[class*="guidance" i],
-        [class*="searchAssistant" i] div[class*="tips" i] {
-          background-color: ${baseTheme.surface} !important;
-          background: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-
-        [class*="searchAssistant" i] a {
-          color: ${accent} !important;
-        }
-
-        /* Search Assistant Left Pane Results List & Hover */
-        force-search-assistant-results .slds-listbox,
-        .forceSearchAssistantResults .slds-listbox,
-        div[class*="searchAssistantResults" i] .slds-listbox,
-        div[class*="searchAssistantResults" i] ul,
-        div[class*="searchAssistantResults" i] li,
-        div[class*="assistantResults" i] .slds-listbox,
-        div[class*="assistantResults" i] li {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Option hover inside search dialog - strictly :hover so it auto-reverts on unhover */
-        search_dialog-instant-result-item:hover,
-        search_dialog-instant-result-item:hover .instant-result-item,
-        search_assistant-assistant-dialog [role="option"]:hover,
-        search_assistant-assistant-dialog .slds-listbox__option:hover,
-        search_assistant-assistant-dialog .slds-listbox__item:hover,
-        search_assistant-instant-results-list [role="option"]:hover,
-        search_assistant-instant-results-list .slds-listbox__option:hover,
-        search_assistant-instant-results-list .slds-listbox__item:hover,
-        force-search-assistant-results .slds-listbox__option:hover,
-        .forceSearchAssistantResults .slds-listbox__option:hover,
-        div[class*="searchAssistantResults" i] .slds-listbox__option:hover,
-        div[class*="searchAssistantResults" i] li:hover,
-        div[class*="assistantResults" i] li:hover,
-        [class*="searchAssistant" i] [role="option"]:hover,
-        [class*="searchAssistant" i] .slds-listbox__option:hover,
-        [class*="searchAssistant" i] .slds-listbox__item:hover,
-        [class*="instantResult" i]:hover,
-        [class*="InstantResult" i]:hover,
-        .instant-result-item:hover,
-        lightning-base-combobox-item:hover,
-        force-search-instant-result-item:hover {
-          background-color: ${hoverBg} !important;
-          background: ${hoverBg} !important;
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Ensure all inner text spans, data-match, and rich text are transparent */
-        search_dialog-instant-result-item:hover *,
-        search_assistant-assistant-dialog [role="option"]:hover *,
-        search_assistant-assistant-dialog .slds-listbox__option:hover *,
-        search_assistant-instant-results-list [role="option"]:hover *,
-        [class*="searchAssistant" i] [role="option"]:hover *,
-        [class*="searchAssistant" i] .slds-listbox__option:hover *,
-        .instant-result-item:hover *,
-        lightning-base-combobox-item:hover *,
-        force-search-instant-result-item:hover *,
-        .data-match,
-        span.data-match,
-        [part="formatted-rich-text"],
-        [part="formatted-rich-text"] *,
-        lightning-formatted-rich-text,
-        lightning-formatted-rich-text * {
-          background-color: transparent !important;
-          background: transparent !important;
-        }
-
-        .data-match {
-          color: ${accent} !important;
-          font-weight: 700 !important;
-          text-decoration: underline !important;
-        }
-
-        force-search-natural-language-help *,
-        div[class*="naturalLanguage" i] *,
-        div[class*="searchTips" i] *,
-        div[class*="doMoreWithSearch" i] * {
-          border-color: ${baseTheme.border} !important;
-        }
-
-        force-search-natural-language-help .slds-text-heading_medium,
-        force-search-natural-language-help .slds-text-heading_small,
-        force-search-natural-language-help .slds-text-body_regular,
-        force-search-natural-language-help .slds-text-body_small,
-        force-search-natural-language-help p,
-        force-search-natural-language-help span,
-        force-search-natural-language-help h2,
-        force-search-natural-language-help h3,
-        div[class*="naturalLanguage" i] p,
-        div[class*="naturalLanguage" i] span,
-        div[class*="naturalLanguage" i] h2,
-        div[class*="naturalLanguage" i] h3,
-        div[class*="searchTips" i] p,
-        div[class*="searchTips" i] span,
-        div[class*="searchTips" i] h2,
-        div[class*="searchTips" i] h3,
-        div[class*="doMoreWithSearch" i] p,
-        div[class*="doMoreWithSearch" i] span,
-        div[class*="doMoreWithSearch" i] h2,
-        div[class*="doMoreWithSearch" i] h3 {
-          color: ${baseTheme.text} !important;
-        }
-
-        /* Buttons & Badges */
-        button.slds-button_neutral,
-        .slds-button_neutral,
-        button.slds-button_icon-border,
-        button.slds-button_icon-border-filled {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        button.slds-button_neutral:hover,
-        .slds-button_neutral:hover,
-        button.slds-button_icon-border:hover,
-        button.slds-button_icon-border-filled:hover {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-        button.slds-button_brand,
-        .slds-button_brand {
-          background-color: ${accent} !important;
-          border-color: ${accent} !important;
-          color: ${accentContrast} !important;
-        }
-
-        /* Split View Sidebars */
-        .slds-split-view,
-        .slds-split-view__list-item-action,
-        .slds-split-view__header {
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border-color: ${baseTheme.border} !important;
-        }
-        .slds-split-view__list-item.slds-is-active .slds-split-view__list-item-action {
-          background-color: ${baseTheme.surfaceHeader} !important;
-        }
-
-        /* Text, Labels & Links */
-        .slds-form-element__label,
-        .test-id__field-label,
-        .slds-text-color_weak,
-        .slds-text-body_small {
-          color: ${baseTheme.textMuted} !important;
-        }
-        .slds-text-heading_small,
-        .slds-text-heading_medium,
-        .slds-text-heading_large,
-        .slds-card__header-title,
-        .slds-page-header__title,
-        .slds-truncate {
-          color: ${baseTheme.text} !important;
-        }
-        a:not(.slds-button):not(.slds-tabs_default__link):not(.slds-tabs_card__link):not(.slds-tabs_scoped__link):not(.tabItem a):not(.slds-path__link) {
-          color: ${accent} !important;
-        }
-
-        /* Restore opaque themed surface on dropdown/action menus hosted inside workspace tabs, pinned tabs, subtabs & nav items */
-        li.tabItem .slds-dropdown,
-        li.tabItem .slds-popover,
-        li.tabItem .uiMenuList,
-        li.tabItem [role="menu"],
-        .slds-sub-tabs__item .slds-dropdown,
-        .slds-sub-tabs__item .slds-popover,
-        .slds-sub-tabs__item .uiMenuList,
-        .slds-sub-tabs__item [role="menu"],
-        one-app-nav-bar .slds-context-bar__item .slds-dropdown,
-        .slds-context-bar__item .slds-dropdown {
-          background: ${baseTheme.surface} !important;
-          background-color: ${baseTheme.surface} !important;
-          color: ${baseTheme.text} !important;
-          border: 1px solid ${baseTheme.border} !important;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2) !important;
-        }
-        li.tabItem .slds-dropdown__list,
-        .slds-sub-tabs__item .slds-dropdown__list {
-          background: transparent !important;
-          border: none !important;
-          box-shadow: none !important;
-        }
-        li.tabItem .slds-dropdown__item > a,
-        li.tabItem .slds-dropdown__item > a *,
-        li.tabItem .uiMenuItem > a,
-        li.tabItem .uiMenuItem > a *,
-        li.tabItem [role="menuitem"],
-        li.tabItem [role="menuitem"] *,
-        .slds-sub-tabs__item .slds-dropdown__item > a,
-        .slds-sub-tabs__item .slds-dropdown__item > a *,
-        .slds-sub-tabs__item .uiMenuItem > a,
-        .slds-sub-tabs__item .uiMenuItem > a *,
-        .slds-sub-tabs__item [role="menuitem"],
-        .slds-sub-tabs__item [role="menuitem"] * {
-          background-color: transparent !important;
-          color: ${baseTheme.text} !important;
-          border: none !important;
-          box-shadow: none !important;
-        }
-        li.tabItem .slds-dropdown__item > a:hover,
-        li.tabItem .slds-dropdown__item > a:focus,
-        li.tabItem .slds-dropdown__item:hover > a,
-        li.tabItem .uiMenuItem > a:hover,
-        li.tabItem .uiMenuItem > a:focus,
-        li.tabItem [role="menuitem"]:hover,
-        li.tabItem [role="menuitem"]:focus,
-        .slds-sub-tabs__item .slds-dropdown__item > a:hover,
-        .slds-sub-tabs__item .slds-dropdown__item:hover > a,
-        .slds-sub-tabs__item .uiMenuItem > a:hover,
-        .slds-sub-tabs__item .uiMenuItem > a:focus,
-        .slds-sub-tabs__item [role="menuitem"]:hover,
-        .slds-sub-tabs__item [role="menuitem"]:focus {
-          background: ${baseTheme.surfaceHeader} !important;
-          background-color: ${baseTheme.surfaceHeader} !important;
-          color: ${accent} !important;
-        }
-        li.tabItem .slds-dropdown__item > a:hover *,
-        li.tabItem .slds-dropdown__item:hover > a *,
-        li.tabItem .uiMenuItem > a:hover *,
-        li.tabItem [role="menuitem"]:hover *,
-        .slds-sub-tabs__item .slds-dropdown__item > a:hover *,
-        .slds-sub-tabs__item .uiMenuItem > a:hover *,
-        .slds-sub-tabs__item [role="menuitem"]:hover * {
-          color: ${accent} !important;
-          fill: ${accent} !important;
-        }
-        .tabItem button:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]):hover,
-        .tabItem button.slds-button_icon:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]):hover,
-        .tabItem .slds-context-bar__button-action:hover,
-        .tabItem .close:hover,
-        .slds-sub-tabs__item button:not(.slds-dropdown *):not(.slds-popover *):not([role="menuitem"]):hover {
-          background-color: ${accentTint} !important;
-          color: ${accent} !important;
-          border-radius: 4px !important;
-        }
-      `;
-      if (isDark) {
-        const includeSubframeCss = typeof isTopWindow !== 'undefined' ? !isTopWindow : false;
-        css += generateDarkBodyTextCSS(baseTheme, accent, includeSubframeCss);
-      }
-    }
-
-    css += `
-      /* SAFETY: Case Progress Bar (SLDS Path stages) New -> Working -> Waiting -> Closed MUST retain native colors */
-      lightning-path,
-      .slds-path,
-      .slds-path__container,
-      .slds-path__nav,
-      runtime_sales_pathassistant,
-      records-path-assistant {
-        background-color: transparent !important;
-      }
-
-      .slds-path__item,
-      .slds-path__item *,
-      .slds-path__link,
-      .slds-path__stage,
-      .slds-path__title,
-      .slds-path__mark {
-        border-top-color: inherit !important;
-        border-bottom-color: inherit !important;
-      }
-
-      .slds-path__item.slds-is-complete,
-      .slds-path__item.slds-is-complete .slds-path__link,
-      .slds-path__item.slds-is-complete::before,
-      .slds-path__item.slds-is-complete::after {
-        background-color: #2e844a !important;
-        border-left-color: #2e844a !important;
-        color: #ffffff !important;
-      }
-
-      .slds-path__item.slds-is-current,
-      .slds-path__item.slds-is-current .slds-path__link,
-      .slds-path__item.slds-is-current::before,
-      .slds-path__item.slds-is-current::after {
-        background-color: #0176d3 !important;
-        border-left-color: #0176d3 !important;
-        color: #ffffff !important;
-      }
-
-      .slds-path__item.slds-is-incomplete,
-      .slds-path__item.slds-is-incomplete .slds-path__link,
-      .slds-path__item.slds-is-incomplete::before,
-      .slds-path__item.slds-is-incomplete::after {
-        background-color: #ecebea !important;
-        border-left-color: #ecebea !important;
-        color: #080707 !important;
-      }
-
-      .slds-path__item.slds-is-won,
-      .slds-path__item.slds-is-won .slds-path__link,
-      .slds-path__item.slds-is-won::before,
-      .slds-path__item.slds-is-won::after {
-        background-color: #2e844a !important;
-        border-left-color: #2e844a !important;
-        color: #ffffff !important;
-      }
-
-      .slds-path__item.slds-is-lost,
-      .slds-path__item.slds-is-lost .slds-path__link,
-      .slds-path__item.slds-is-lost::before,
-      .slds-path__item.slds-is-lost::after {
-        background-color: #c23934 !important;
-        border-left-color: #c23934 !important;
-        color: #ffffff !important;
-      }
-
-      .slds-path__item.slds-is-complete .slds-path__title,
-      .slds-path__item.slds-is-current .slds-path__title,
-      .slds-path__item.slds-is-won .slds-path__title,
-      .slds-path__item.slds-is-lost .slds-path__title {
-        color: #ffffff !important;
-      }
-
-      .slds-path__item.slds-is-incomplete .slds-path__title {
-        color: #080707 !important;
-      }
-
-      /* ==========================================================================
-         MESSAGING & CHAT BUBBLES (MessagingSession, Omni-Channel, Live Chat, SLDS Chat)
-         Guarantees crystal-clear, high-contrast readable text across all dark and light themes
-         ========================================================================== */
-      .slds-chat,
-      .slds-chat-list,
-      .slds-chat-listitem,
-      .slds-chat-message,
-      .slds-chat-message__body,
-      lightning-conversation-message,
-      force-conversation-message {
-        background-color: transparent !important;
-      }
-
-      /* Outbound messages (Sent by agent / bot) - colored bubble (Salesforce Blue) with crisp white text */
-      .slds-chat-message__text_outbound,
-      [class*="chat-message__text_outbound"],
-      .slds-chat-listitem_outbound .slds-chat-message__text,
-      [class*="chat-listitem_outbound"] [class*="chat-message__text"],
-      lightning-conversation-message[data-direction="outbound"] .slds-chat-message__text,
-      [data-message-direction="outbound"] .slds-chat-message__text,
-      .slds-chat-message__text_outbound-agent,
-      [class*="chat-message__text_outbound-agent"] {
-        background-color: #0176d3 !important;
-        background: #0176d3 !important;
-        color: #ffffff !important;
-        border: none !important;
-      }
-
-      .slds-chat-message__text_outbound,
-      .slds-chat-message__text_outbound *,
-      .slds-chat-message__text_outbound p,
-      .slds-chat-message__text_outbound span,
-      .slds-chat-message__text_outbound div,
-      .slds-chat-message__text_outbound label,
-      .slds-chat-message__text_outbound lightning-formatted-rich-text,
-      .slds-chat-message__text_outbound [part="formatted-rich-text"],
-      [class*="chat-message__text_outbound"] *,
-      .slds-chat-listitem_outbound .slds-chat-message__text *,
-      [class*="chat-listitem_outbound"] [class*="chat-message__text"] *,
-      lightning-conversation-message[data-direction="outbound"] .slds-chat-message__text *,
-      [data-message-direction="outbound"] .slds-chat-message__text *,
-      .slds-chat-message__text_outbound-agent * {
-        color: #ffffff !important;
-      }
-
-      .slds-chat-message__text_outbound a,
-      .slds-chat-message__text_outbound a *,
-      [class*="chat-message__text_outbound"] a {
-        color: #ffffff !important;
-        text-decoration: underline !important;
-      }
-
-      /* Inbound messages (Received from customer / visitor) */
-      .slds-chat-message__text_inbound,
-      [class*="chat-message__text_inbound"],
-      .slds-chat-listitem_inbound .slds-chat-message__text,
-      [class*="chat-listitem_inbound"] [class*="chat-message__text"],
-      lightning-conversation-message[data-direction="inbound"] .slds-chat-message__text,
-      [data-message-direction="inbound"] .slds-chat-message__text {
-        background-color: ${isDark ? baseTheme.surfaceHeader : '#f3f3f3'} !important;
-        background: ${isDark ? baseTheme.surfaceHeader : '#f3f3f3'} !important;
-        color: ${isDark ? baseTheme.text : '#181818'} !important;
-        border: ${isDark ? `1px solid ${baseTheme.border}` : '1px solid #e5e5e5'} !important;
-      }
-
-      .slds-chat-message__text_inbound,
-      .slds-chat-message__text_inbound *,
-      .slds-chat-message__text_inbound p,
-      .slds-chat-message__text_inbound span,
-      .slds-chat-message__text_inbound div,
-      .slds-chat-message__text_inbound label,
-      .slds-chat-message__text_inbound lightning-formatted-rich-text,
-      .slds-chat-message__text_inbound [part="formatted-rich-text"],
-      [class*="chat-message__text_inbound"] *,
-      .slds-chat-listitem_inbound .slds-chat-message__text *,
-      [class*="chat-listitem_inbound"] [class*="chat-message__text"] *,
-      lightning-conversation-message[data-direction="inbound"] .slds-chat-message__text *,
-      [data-message-direction="inbound"] .slds-chat-message__text * {
-        color: ${isDark ? baseTheme.text : '#181818'} !important;
-      }
-
-      .slds-chat-message__text_inbound a,
-      [class*="chat-message__text_inbound"] a {
-        color: ${accent} !important;
-        text-decoration: underline !important;
-      }
-
-      /* Agent Whisper / Supervisor Private Message / Internal Notes */
-      .slds-chat-message__text_agent,
-      [class*="chat-message__text_agent"],
-      .slds-chat-message__text_whisper,
-      [class*="chat-message__text_whisper"] {
-        background-color: ${isDark ? '#3b2d54' : '#ece5fb'} !important;
-        background: ${isDark ? '#3b2d54' : '#ece5fb'} !important;
-        border: 1px solid ${isDark ? '#6b46c1' : '#c4b5fd'} !important;
-        color: ${isDark ? '#f8f8f2' : '#321d5c'} !important;
-      }
-      .slds-chat-message__text_agent *,
-      [class*="chat-message__text_agent"] *,
-      .slds-chat-message__text_whisper *,
-      [class*="chat-message__text_whisper"] * {
-        color: ${isDark ? '#f8f8f2' : '#321d5c'} !important;
-      }
-
-      /* Delivery failure / alerts */
-      .slds-chat-message__text_delivery-failure,
-      [class*="chat-message__text_delivery-failure"] {
-        background-color: #fedfe0 !important;
-        background: #fedfe0 !important;
-        border: 1px solid #ea001e !important;
-        color: #ba0517 !important;
-      }
-      .slds-chat-message__text_delivery-failure * {
-        color: #ba0517 !important;
-      }
-
-      /* Chat message metadata (Timestamps, Sender names, Status checkmarks) */
-      .slds-chat-message__meta,
-      .slds-chat-message__meta span,
-      .slds-chat-message__meta time,
-      [class*="chat-message__meta"],
-      [class*="chat-message__meta"] * {
-        color: ${baseTheme.textMuted} !important;
-        background: transparent !important;
-      }
-
-      /* Chat events & divider bookends ("Agent accepted chat", "Transferred to Queue", timestamps) */
-      .slds-chat-event,
-      .slds-chat-event__body,
-      .slds-chat-event__rule,
-      .slds-chat-bookend,
-      .slds-chat-bookend__item {
-        background-color: transparent !important;
-        color: ${baseTheme.textMuted} !important;
-      }
-      .slds-chat-event__body,
-      .slds-chat-event__body * {
-        color: ${baseTheme.textMuted} !important;
-      }
-    `;
-
-    if (themeKey !== 'classic' && baseTheme) {
-      css += generateCodeBlockCSS(baseTheme, accent);
-    }
-
-    return css;
+    if (!ThemeEngine || typeof ThemeEngine.generatePreloadCSS !== "function") return "";
+    return ThemeEngine.generatePreloadCSS(settings);
   }
 
   function generateLoadingCSS(settings, loadingUrl) {
@@ -2846,8 +1824,9 @@
   function getTabIconColor(rawSettings) {
     try {
       const s = rawSettings ? normalizeSettings(rawSettings) : null;
-      if (s && s.modules?.theming === true && s.theme?.preset && s.theme.preset !== 'classic' && THEMES[s.theme.preset]) {
-        return THEMES[s.theme.preset].textMuted || '#757575';
+      const activeTheme = s && ThemeEngine ? ThemeEngine.resolveActiveTheme(s) : null;
+      if (activeTheme && activeTheme.isFullPalette) {
+        return activeTheme.textMuted || '#757575';
       }
       const otherTabs = document.querySelectorAll(
         'ul.pinnedItems > li.tabItem:not(.sf-home-tab-item), ' +
@@ -3202,6 +2181,17 @@
   }
 
   function injectPreloadStyles(rawSettings) {
+    // Once page-script.js is live in the MAIN world, it manages all live stylesheets directly;
+    // never re-inject preload <style> tags or re-run header inline mutations from content.js!
+    if (document.documentElement && document.documentElement.dataset.sfMainWorldLoaded === 'true') {
+      const stalePreload = document.getElementById('sf-preload-theme-style');
+      if (stalePreload) stalePreload.remove();
+      if (rawSettings && rawSettings.modules) {
+        latestSubtabsEnabled = rawSettings.modules.subtabs !== false;
+      }
+      return;
+    }
+
     let settings = rawSettings;
     try {
       if (!settings) {
@@ -3879,7 +2869,16 @@
           parent.dataset.sfParrotUrl = api.runtime.getURL('parrot.gif');
           parent.dataset.sfNyanUrl = api.runtime.getURL('nyan.gif');
         }
+        const themesScript = document.createElement('script');
+        themesScript.async = false;
+        themesScript.src = api?.runtime?.getURL ? api.runtime.getURL('themes.js') : 'themes.js';
+        themesScript.onload = function () {
+          this.remove();
+        };
+        parent.appendChild(themesScript);
+
         const script = document.createElement('script');
+        script.async = false;
         script.src = api?.runtime?.getURL ? api.runtime.getURL('page-script.js') : 'page-script.js';
         script.dataset.parrotUrl = api?.runtime?.getURL ? api.runtime.getURL('parrot.gif') : 'parrot.gif';
         script.dataset.nyanUrl = api?.runtime?.getURL ? api.runtime.getURL('nyan.gif') : 'nyan.gif';
@@ -3944,22 +2943,31 @@
 
   let pendingContentSettings = null;
   let contentSettingsTimer = null;
+  let lastBroadcastSettingsJson = '';
 
   function broadcastSettingsUpdated(s) {
+    const serialized = JSON.stringify(s);
+    if (serialized === lastBroadcastSettingsJson) return;
+    lastBroadcastSettingsJson = serialized;
     pendingContentSettings = s;
+    latestSubtabsEnabled = s.modules?.subtabs !== false;
+
     try {
       const pageStorage = window.wrappedJSObject?.localStorage || window.localStorage;
       if (pageStorage) {
-        pageStorage.setItem('sf_enhancer_settings', JSON.stringify(s));
-        pageStorage.setItem('sf_appearance_settings', JSON.stringify(s));
+        pageStorage.setItem('sf_enhancer_settings', serialized);
+        pageStorage.setItem('sf_appearance_settings', serialized);
       }
     } catch (_) {}
     try {
       if (document.documentElement) {
-        document.documentElement.dataset.sfAppearance = JSON.stringify(s);
+        document.documentElement.dataset.sfAppearance = serialized;
       }
     } catch (_) {}
-    injectPreloadStyles(s);
+
+    if (!document.documentElement || document.documentElement.dataset.sfMainWorldLoaded !== 'true') {
+      injectPreloadStyles(s);
+    }
 
     if (contentSettingsTimer) {
       clearTimeout(contentSettingsTimer);
@@ -3968,7 +2976,7 @@
       contentSettingsTimer = null;
       const toBroadcast = pendingContentSettings || s;
       window.postMessage({ __sfEnhancerAction: 'settingsUpdated', settings: toBroadcast }, '*');
-    }, 20);
+    }, 16);
   }
 
   if (api && api.runtime && api.runtime.onMessage) {
@@ -3995,6 +3003,17 @@
       }
     });
   }
+
+    if (api && api.storage && api.storage.onChanged) {
+      api.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local') return;
+        const nextRaw = changes.sf_enhancer_settings?.newValue || changes.sf_appearance_settings?.newValue;
+        if (nextRaw && typeof nextRaw === 'object') {
+          const s = normalizeSettings(nextRaw);
+          broadcastSettingsUpdated(s);
+        }
+      });
+    }
 
   window.addEventListener('message', (event) => {
     try {

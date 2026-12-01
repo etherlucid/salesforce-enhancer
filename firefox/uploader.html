@@ -774,127 +774,303 @@
       font-weight: 600;
     }
 
-    /* Themes Studio */
-    .theme-preview-banner {
+    /* Unified Themes Catalog & Theme Studio */
+    .theme-live-stage {
       border: 1px solid var(--border);
       border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 18px;
-      background: #ffffff;
+      background: #f3f3f3;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
 
-    .theme-preview-topbar {
-      padding: 10px 16px;
+    .theme-stage-header {
+      padding: 9px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 3px solid var(--primary);
-      font-size: 12.5px;
-      font-weight: 600;
+      gap: 12px;
+      border-bottom: 2px solid #0176d3;
+      background: #ffffff;
+      color: #181818;
+      font-size: 12px;
+      font-weight: 700;
     }
 
-    .theme-preview-tabs {
+    .theme-stage-tabs {
       display: flex;
-      gap: 8px;
+      align-items: center;
+      gap: 6px;
     }
 
-    .theme-preview-tab {
+    .theme-stage-tab {
       padding: 4px 10px;
-      border-radius: 5px;
+      border-radius: 5px 5px 0 0;
       font-size: 11.5px;
+      font-weight: 600;
       border: 1px solid rgba(128, 128, 128, 0.25);
     }
 
-    .theme-preview-body {
-      padding: 14px 16px;
-      font-size: 12px;
+    .theme-stage-canvas {
+      padding: 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .theme-stage-card {
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid #dddbda;
+      background: #ffffff;
       display: flex;
       align-items: center;
       justify-content: space-between;
-    }
-
-    .themes-grid-large {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
       gap: 12px;
-      margin-bottom: 16px;
+      flex-wrap: wrap;
     }
 
-    .theme-chip {
+    .theme-card-active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary), 0 4px 12px rgba(1, 118, 211, 0.08);
+    }
+
+    .theme-palette-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      height: 10px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      margin-bottom: 2px;
+    }
+
+    .theme-palette-stop {
+      height: 100%;
+    }
+
+    .tag-pill-dark {
+      background: #1e293b;
+      color: #f8fafc;
+      border-color: #334155;
+    }
+
+    .tag-pill-light {
+      background: #fef9c3;
+      color: #854d0e;
+      border-color: #fde047;
+    }
+
+    .tag-pill-accent {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #bfdbfe;
+    }
+
+    .tag-pill-custom {
+      background: #f3e8ff;
+      color: #6b21a8;
+      border-color: #d8b4fe;
+    }
+
+    /* Theme Studio Modal */
+    .studio-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.52);
+      backdrop-filter: blur(2px);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .studio-backdrop.open {
+      display: flex;
+    }
+
+    .studio-modal {
+      width: 100%;
+      max-width: 960px;
+      max-height: 92vh;
+      background: #ffffff;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .studio-modal-header {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .studio-modal-body {
+      padding: 20px 22px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .studio-modal-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .studio-modal-footer {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 14px;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      cursor: pointer;
-      background: #ffffff;
-      font-size: 13px;
-      font-weight: 600;
-      transition: all 0.14s ease;
-      user-select: none;
+      flex-wrap: wrap;
     }
 
-    .theme-chip:hover {
-      border-color: var(--border-dark);
+    .studio-field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .studio-label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+
+    .studio-input {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--text);
+      outline: none;
+    }
+
+    .studio-input:focus {
+      border-color: var(--primary);
+    }
+
+    .mode-seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-seg-btn {
+      padding: 6px 8px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--subtext);
+      cursor: pointer;
+    }
+
+    .mode-seg-btn.active {
+      background: #ffffff;
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .token-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .token-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
       background: var(--surface);
     }
 
-    .theme-chip.active {
-      border-color: var(--primary);
-      background: rgba(1, 118, 211, 0.08);
+    .token-item.dimmed {
+      opacity: 0.48;
     }
 
-    .theme-chip-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+    .token-item-meta {
       min-width: 0;
     }
 
-    .theme-swatch-pair {
+    .token-item-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .token-item-sub {
+      font-size: 10.5px;
+      color: var(--subtext);
+    }
+
+    .token-item-controls {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
       flex-shrink: 0;
     }
 
-    .dot-bg, .dot-accent {
-      width: 15px;
-      height: 15px;
-      border-radius: 50%;
-      border: 1px solid rgba(0, 0, 0, 0.16);
-    }
-
-    .custom-color-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-      padding: 10px 12px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-    }
-
-    .custom-color-row input[type="color"] {
-      width: 36px;
-      height: 28px;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      cursor: pointer;
+    .token-color-picker {
+      width: 26px;
+      height: 24px;
+      border: 1px solid var(--border-dark);
+      border-radius: 4px;
       padding: 0;
       background: none;
+      cursor: pointer;
     }
 
-    .custom-color-row input[type="text"] {
-      width: 130px;
-      padding: 6px 8px;
+    .token-hex-input {
+      width: 74px;
+      padding: 4px 6px;
       border: 1px solid var(--border);
-      border-radius: 5px;
-      font-size: 12.5px;
+      border-radius: 4px;
+      font-size: 11.5px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--text);
+      background: #ffffff;
+    }
+
+    .studio-json-box {
+      width: 100%;
+      min-height: 165px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      resize: vertical;
+      outline: none;
     }
 
     /* Keybinds Editor */
@@ -964,7 +1140,7 @@
       <img src="icons/icon-48.png" alt="Salesforce Enhancer" class="brand-logo">
       <div class="brand-meta">
         <div class="brand-title">Salesforce Enhancer</div>
-        <span class="brand-version">v1.4.3</span>
+        <span class="brand-version">v1.5.0</span>
       </div>
     </div>
 
@@ -974,7 +1150,7 @@
         <span class="nav-item-left">
           <span>Plugins</span>
         </span>
-        <span class="nav-badge" id="pluginsActiveCountPill">3</span>
+        <span class="nav-badge" id="pluginsActiveCountPill">4</span>
       </button>
       <button type="button" class="nav-item" data-nav-page="keybinds" id="navBtnKeybinds">
         <span class="nav-item-left">
@@ -985,6 +1161,7 @@
         <span class="nav-item-left">
           <span>Themes</span>
         </span>
+        <span class="nav-badge" id="themesActiveBadge">Off</span>
       </button>
     </div>
 
@@ -1017,6 +1194,9 @@
       </div>
       <div class="page-header-actions" id="pageHeaderActions">
         <button type="button" class="btn btn-primary" id="btnHeaderImportMod">+ Import Plugin</button>
+        <button type="button" class="btn btn-neutral" id="btnHeaderImportTheme" style="display:none;">Import Theme JSON</button>
+        <button type="button" class="btn btn-primary" id="btnHeaderNewTheme" style="display:none;">+ New Theme</button>
+        <input type="file" id="themeFileInput" accept=".json,.sfe-theme.json,application/json" style="display:none;">
       </div>
     </div>
 
@@ -1155,127 +1335,61 @@
 
     <!-- PAGE 2: THEMES -->
     <section class="page-section" id="pageThemes">
+      <!-- Live Salesforce Preview & Global Navigation Option -->
       <div class="panel-card" style="margin-bottom: 18px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
           <div>
-            <div class="panel-card-title">Developer Themes</div>
-            <div class="panel-card-desc" id="themingDesc" style="margin-bottom:0;">Disabled. Native Salesforce theme active.</div>
+            <div class="panel-card-title" id="themingStatusTitle">Native Salesforce</div>
+            <div class="panel-card-desc" id="themingDesc" style="margin-bottom:0;">No custom theme active. Toggle any built-in or custom theme below to style Salesforce.</div>
           </div>
-          <label class="switch">
-            <input type="checkbox" id="chkModTheming">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="theme-preview-banner" id="themePreviewBanner">
-          <div class="theme-preview-topbar" id="themePreviewTopbar">
-            <span>Salesforce Lightning Preview</span>
-            <div class="theme-preview-tabs">
-              <span class="theme-preview-tab" id="themePreviewActiveTab">Active Record</span>
-              <span class="theme-preview-tab">Related Record</span>
-            </div>
-          </div>
-          <div class="theme-preview-body" id="themePreviewBody">
-            <span id="themePreviewLabel">Theme color preview across Lightning headers and navigation bars.</span>
-            <span id="themePreviewBadge" style="padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700;">Accent</span>
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkApplyNavigation" checked>
+              <span>Style navigation &amp; Console tab indicators</span>
+            </label>
+            <button type="button" class="btn btn-neutral btn-sm" id="btnClearActiveTheme" style="display:none;">Use Native Salesforce</button>
           </div>
         </div>
 
-        <div class="themes-grid-large" id="themesGrid">
-          <div class="theme-chip" data-theme="gruvbox-dark">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#282828;"></span>
-                <span class="dot-accent" style="background:#fe8019;"></span>
+        <div class="theme-live-stage" id="themePreviewStage">
+          <div class="theme-stage-header" id="themePreviewHeader">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span>Service Console</span>
+              <div class="theme-stage-tabs">
+                <span class="theme-stage-tab" id="themePreviewTabActive">00048291 - Escalation</span>
+                <span class="theme-stage-tab" id="themePreviewTabIdle">Acme Corp</span>
               </div>
-              <span>Gruvbox Dark</span>
             </div>
+            <span id="themePreviewBadge" style="padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700;">Native</span>
           </div>
-          <div class="theme-chip" data-theme="gruvbox-light">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#fbf1c7;"></span>
-                <span class="dot-accent" style="background:#af3a03;"></span>
+          <div class="theme-stage-canvas" id="themePreviewCanvas">
+            <div class="theme-stage-card" id="themePreviewCard">
+              <div>
+                <div id="themePreviewMuted" style="font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">Account Owner &bull; Priority High</div>
+                <div id="themePreviewText" style="font-size:13px; font-weight:600; margin-top:2px;">Production cluster telemetry check <a href="#" id="themePreviewLink" onclick="return false;" style="margin-left:6px; font-weight:600;">View Related Case</a></div>
               </div>
-              <span>Gruvbox Light</span>
-            </div>
-          </div>
-          <div class="theme-chip" data-theme="solarized-dark">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#002b36;"></span>
-                <span class="dot-accent" style="background:#268bd2;"></span>
-              </div>
-              <span>Solarized Dark</span>
-            </div>
-          </div>
-          <div class="theme-chip" data-theme="solarized-light">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#fdf6e3;"></span>
-                <span class="dot-accent" style="background:#2aa198;"></span>
-              </div>
-              <span>Solarized Light</span>
-            </div>
-          </div>
-          <div class="theme-chip" data-theme="nord">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#2e3440;"></span>
-                <span class="dot-accent" style="background:#88c0d0;"></span>
-              </div>
-              <span>Nord</span>
-            </div>
-          </div>
-          <div class="theme-chip" data-theme="dracula">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#282a36;"></span>
-                <span class="dot-accent" style="background:#bd93f9;"></span>
-              </div>
-              <span>Dracula</span>
-            </div>
-          </div>
-          <div class="theme-chip" data-theme="one-dark">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#21252b;"></span>
-                <span class="dot-accent" style="background:#61afef;"></span>
-              </div>
-              <span>One Dark</span>
-            </div>
-          </div>
-          <div class="theme-chip" data-theme="classic">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#ffffff;"></span>
-                <span class="dot-accent" style="background:#0176d3;"></span>
-              </div>
-              <span>Classic SF</span>
-            </div>
-          </div>
-          <div class="theme-chip" data-theme="custom">
-            <div class="theme-chip-left">
-              <div class="theme-swatch-pair">
-                <span class="dot-bg" style="background:#ffffff;"></span>
-                <span class="dot-accent" id="customChipDot" style="background:#8b5cf6;"></span>
-              </div>
-              <span>Custom</span>
+              <span id="themePreviewBtn" style="padding:5px 12px; border-radius:6px; font-size:11.5px; font-weight:700;">Save Record</span>
             </div>
           </div>
         </div>
-
-        <div class="custom-color-row" id="customColorRow" style="display:none;">
-          <span style="font-size:12px; font-weight:600; color:var(--subtext);">Custom Accent:</span>
-          <input type="color" id="customColorPicker" value="#8b5cf6">
-          <input type="text" id="customColorHex" value="#8b5cf6" placeholder="#8b5cf6">
-        </div>
-
-        <label class="sub-check-label">
-          <input type="checkbox" id="chkApplyNavigation" checked>
-          <span>Apply accent bar to navigation &amp; Console tabs</span>
-        </label>
       </div>
+
+      <!-- Unified Search & Filter Controls (mirroring Plugins) -->
+      <div class="plugins-controls-bar">
+        <input type="text" class="search-input" id="txtSearchThemes" placeholder="Search themes by name, mode, or description...">
+        <div class="filter-pills" id="themeFilterPills">
+          <button type="button" class="filter-pill active" data-theme-filter="all">All</button>
+          <button type="button" class="filter-pill" data-theme-filter="active">Active</button>
+          <button type="button" class="filter-pill" data-theme-filter="builtin">Built-in</button>
+          <button type="button" class="filter-pill" data-theme-filter="custom">Custom</button>
+          <button type="button" class="filter-pill" data-theme-filter="dark">Dark</button>
+          <button type="button" class="filter-pill" data-theme-filter="light">Light</button>
+          <button type="button" class="filter-pill" data-theme-filter="accent">Accent</button>
+        </div>
+      </div>
+
+      <!-- Unified Theme Cards Grid (Built-in + User Custom) -->
+      <div class="plugins-grid" id="themesCatalogGrid"></div>
     </section>
 
     <!-- PAGE 3: CUSTOM PLUGIN IMPORTER (.sfe.json) -->
@@ -1448,6 +1562,107 @@
     </section>
   </main>
 
+  <!-- Theme Studio Modal -->
+  <div class="studio-backdrop" id="themeStudioBackdrop" role="dialog" aria-modal="true" aria-labelledby="studioModalTitle">
+    <div class="studio-modal">
+      <div class="studio-modal-header">
+        <div>
+          <div class="panel-card-title" id="studioModalTitle" style="font-size:15.5px; margin-bottom:2px;">Create Custom Theme</div>
+          <div class="panel-card-desc" style="margin-bottom:0;">Design a full dark/light palette or accent theme, or paste `.sfe-theme.json` directly.</div>
+        </div>
+        <button type="button" class="btn btn-neutral btn-sm" id="btnCloseThemeStudio">✕</button>
+      </div>
+
+      <div class="studio-modal-body">
+        <!-- Left: Metadata, Mode, Auto-Seed & Semantic Color Tokens -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="studio-field-grid">
+            <div>
+              <label class="studio-label" for="studioThemeName">Theme Name</label>
+              <input type="text" id="studioThemeName" class="studio-input" placeholder="e.g. Midnight Indigo" maxlength="60">
+            </div>
+            <div>
+              <label class="studio-label" for="studioThemeAuthor">Author (optional)</label>
+              <input type="text" id="studioThemeAuthor" class="studio-input" placeholder="Custom" maxlength="48">
+            </div>
+          </div>
+
+          <div>
+            <label class="studio-label" for="studioThemeDesc">Description</label>
+            <input type="text" id="studioThemeDesc" class="studio-input" placeholder="Short summary of your palette..." maxlength="180">
+          </div>
+
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:5px;">
+              <label class="studio-label" style="margin-bottom:0;">Theme Mode</label>
+              <button type="button" class="btn btn-neutral btn-sm" id="btnAutoDerivePalette" title="Auto-compute surfaces, borders, text, and links from App Canvas + Brand Accent">Auto-fill from Canvas + Accent</button>
+            </div>
+            <div class="mode-seg-group" id="studioModeGroup">
+              <button type="button" class="mode-seg-btn active" data-studio-mode="dark">Dark Palette</button>
+              <button type="button" class="mode-seg-btn" data-studio-mode="light">Light Palette</button>
+              <button type="button" class="mode-seg-btn" data-studio-mode="accent">Accent Only</button>
+            </div>
+            <div id="studioAccentHint" style="display:none; margin-top:6px; font-size:11.5px; color:var(--subtext);">
+              Accent Only mode keeps native Salesforce light surfaces untouched and applies your Brand Accent to navigation bars, active tabs, and Quick Views.
+            </div>
+          </div>
+
+          <div>
+            <label class="studio-label">Color Tokens</label>
+            <div class="token-grid" id="studioTokensGrid"></div>
+          </div>
+        </div>
+
+        <!-- Right: Live Preview, WCAG Contrast & JSON Sync -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+              <span class="studio-label" style="margin-bottom:0;">Live Console Preview</span>
+              <span class="tag-pill" id="studioContrastBadge">Contrast: --</span>
+            </div>
+            <div class="theme-live-stage" id="studioPreviewStage">
+              <div class="theme-stage-header" id="studioPreviewHeader">
+                <span>Service Console</span>
+                <div class="theme-stage-tabs">
+                  <span class="theme-stage-tab" id="studioPreviewTabActive">Case 00419</span>
+                  <span class="theme-stage-tab" id="studioPreviewTabIdle">Account</span>
+                </div>
+              </div>
+              <div class="theme-stage-canvas" id="studioPreviewCanvas" style="grid-template-columns: 1fr;">
+                <div class="theme-stage-card" id="studioPreviewCard">
+                  <div>
+                    <div id="studioPreviewMuted" style="font-size:10.5px; font-weight:700; text-transform:uppercase;">Status &bull; Escalated</div>
+                    <div id="studioPreviewText" style="font-size:12.5px; font-weight:600; margin-top:2px;"> Telemetry review <a href="#" id="studioPreviewLink" onclick="return false;">Open Runbook</a></div>
+                  </div>
+                  <span id="studioPreviewBtn" style="padding:4px 10px; border-radius:5px; font-size:11px; font-weight:700;">Save</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:5px;">
+              <label class="studio-label" for="studioJsonTextarea" style="margin-bottom:0;">Theme JSON (`.sfe-theme.json`)</label>
+              <button type="button" class="btn btn-neutral btn-sm" id="btnApplyStudioJson">Apply JSON</button>
+            </div>
+            <textarea id="studioJsonTextarea" class="studio-json-box" spellcheck="false"></textarea>
+            <div id="studioValidationMsg" style="margin-top:5px; font-size:11.5px; color:var(--subtext);">Synced with controls above.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-modal-footer">
+        <button type="button" class="btn btn-neutral" id="btnExportStudioTheme">Export `.sfe-theme.json`</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="btn btn-neutral" id="btnCancelThemeStudio">Cancel</button>
+          <button type="button" class="btn btn-neutral" id="btnSaveThemeOnly">Save</button>
+          <button type="button" class="btn btn-primary" id="btnSaveAndActivateTheme">Save &amp; Activate</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="themes.js"></script>
   <script src="uploader.js"></script>
 </body>
 </html>

@@ -15,17 +15,18 @@
     default: GIF_SPINNER
   };
 
-  const THEMES = {
-    'classic': { name: 'Classic SF', isDark: false, accent: '#0176d3', contrast: '#ffffff', bg: '#ffffff', text: '#0f172a' },
-    'gruvbox-dark': { name: 'Gruvbox Dark', isDark: true, accent: '#fe8019', contrast: '#282828', bg: '#282828', text: '#ebdbb2' },
-    'gruvbox-light': { name: 'Gruvbox Light', isDark: false, accent: '#af3a03', contrast: '#fbf1c7', bg: '#fbf1c7', text: '#3c3836' },
-    'solarized-dark': { name: 'Solarized Dark', isDark: true, accent: '#268bd2', contrast: '#ffffff', bg: '#002b36', text: '#93a1a1' },
-    'solarized-light': { name: 'Solarized Light', isDark: false, accent: '#2aa198', contrast: '#ffffff', bg: '#fdf6e3', text: '#586e75' },
-    'nord': { name: 'Nord', isDark: true, accent: '#88c0d0', contrast: '#2e3440', bg: '#2e3440', text: '#eceff4' },
-    'dracula': { name: 'Dracula', isDark: true, accent: '#bd93f9', contrast: '#282a36', bg: '#282a36', text: '#f8f8f2' },
-    'one-dark': { name: 'One Dark', isDark: true, accent: '#61afef', contrast: '#21252b', bg: '#21252b', text: '#abb2bf' },
-    'custom': { name: 'Custom', isDark: false, accent: '#8b5cf6', contrast: '#ffffff', bg: '#ffffff', text: '#0f172a' }
-  };
+  const SFEThemes = window.SFEThemes;
+
+  const TOKEN_FIELDS = [
+    { key: 'bg', label: 'App Canvas', sub: 'Page background', surfaceToken: true },
+    { key: 'surface', label: 'Primary Surface', sub: 'Cards, headers & modals', surfaceToken: true },
+    { key: 'surfaceAlt', label: 'Secondary Surface', sub: 'Tab strips & table heads', surfaceToken: true },
+    { key: 'border', label: 'Borders', sub: 'Dividers & inputs', surfaceToken: true },
+    { key: 'text', label: 'Primary Text', sub: 'Values & headings', surfaceToken: true },
+    { key: 'textMuted', label: 'Muted Text', sub: 'Field labels & meta', surfaceToken: true },
+    { key: 'accent', label: 'Brand Accent', sub: 'Active tabs & buttons', surfaceToken: false },
+    { key: 'link', label: 'Links', sub: 'Record links & actions', surfaceToken: true }
+  ];
 
   const DEFAULT_KEYBINDS = {
     enabled: true,
@@ -74,7 +75,7 @@
   }
 
   const DEFAULT_SETTINGS = {
-    version: '1.4.3',
+    version: '1.5.0',
     modules: {
       subtabs: true,
       quickViews: true,
@@ -92,10 +93,10 @@
     inspectorMods: {
       mods: []
     },
-    theme: {
-      preset: 'classic',
-      customAccent: '#8b5cf6',
-      applyToNavigation: true
+    themes: {
+      activeThemeId: null,
+      applyToNavigation: true,
+      customThemes: []
     },
     loadingImage: {
       url: GIF_PARROT,
@@ -103,6 +104,33 @@
       rotate: false
     }
   };
+
+  function normalizeLoadedSettings(raw) {
+    const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    if (!raw || typeof raw !== 'object') return base;
+    if (raw.modules && typeof raw.modules === 'object') {
+      base.modules = Object.assign({}, base.modules, raw.modules);
+    }
+    const hideAppName = raw.hideAppName !== undefined
+      ? !!raw.hideAppName
+      : !!(raw.subtabs && raw.subtabs.hideAppName);
+    base.hideAppName = hideAppName;
+    base.subtabs = {
+      hideAppName,
+      keybinds: normalizeKeybinds(raw.subtabs && raw.subtabs.keybinds)
+    };
+    if (raw.inspectorMods && Array.isArray(raw.inspectorMods.mods)) {
+      base.inspectorMods = { mods: raw.inspectorMods.mods.slice() };
+    }
+    base.themes = SFEThemes.normalizeThemesConfig(raw);
+    base.modules.theming = Boolean(base.themes.activeThemeId);
+    if (raw.loadingImage && typeof raw.loadingImage === 'object') {
+      base.loadingImage = Object.assign({}, base.loadingImage, raw.loadingImage);
+    } else if (raw.loadingUrl) {
+      base.loadingImage.url = raw.loadingUrl;
+    }
+    return base;
+  }
 
   const STARTER_TEMPLATES = {
     'record-card': {
@@ -426,7 +454,7 @@
     },
     themes: {
       title: 'Themes',
-      subtitle: 'Customize navigation accent bars and developer color palettes across Salesforce Lightning.'
+      subtitle: 'Browse built-in palettes, create custom themes, or import .sfe-theme.json files.'
     },
     'import-plugin': {
       title: 'Custom Plugins',
@@ -441,6 +469,8 @@
   const urlParams = new URLSearchParams(window.location.search);
   const requestedPageParam = urlParams.get('page') || urlParams.get('focus') || urlParams.get('mode') || '';
   const initialEditModId = urlParams.get('edit') || '';
+  const initialStudioParam = urlParams.get('studio') || '';
+  const initialEditThemeId = urlParams.get('editTheme') || '';
 
   function resolveInitialPage(raw) {
     const val = String(raw || '').trim().toLowerCase();
@@ -454,9 +484,21 @@
   let activePage = resolveInitialPage(requestedPageParam);
   let selectedEditModId = initialEditModId;
   let activePluginFilter = 'all';
+  let activeThemeFilter = 'all';
   let recordingKeybindId = '';
   let currentSettings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   let loadedFileName = '';
+
+  // Theme Studio State
+  let studioEditingThemeId = null;
+  let studioDraft = {
+    id: '',
+    name: 'Midnight Indigo',
+    description: 'Custom dark palette for Salesforce Lightning.',
+    author: 'Custom',
+    mode: 'dark',
+    colors: SFEThemes.derivePaletteFromSeed('dark', '#161822', '#6366f1')
+  };
 
   // Navigation & Page Shell Elements
   const navItems = document.querySelectorAll('.nav-item[data-nav-page]');
@@ -470,7 +512,11 @@
   const activePageTitle = document.getElementById('activePageTitle');
   const activePageSubtitle = document.getElementById('activePageSubtitle');
   const btnHeaderImportMod = document.getElementById('btnHeaderImportMod');
+  const btnHeaderImportTheme = document.getElementById('btnHeaderImportTheme');
+  const btnHeaderNewTheme = document.getElementById('btnHeaderNewTheme');
+  const themeFileInput = document.getElementById('themeFileInput');
   const pluginsActiveCountPill = document.getElementById('pluginsActiveCountPill');
+  const themesActiveBadge = document.getElementById('themesActiveBadge');
   const customModsCountPill = document.getElementById('customModsCountPill');
   const statusMsg = document.getElementById('statusMsg');
 
@@ -495,20 +541,62 @@
   const btnResetKeybinds = document.getElementById('btnResetKeybinds');
   const keybindsList = document.getElementById('keybindsList');
 
-  // Themes Elements
-  const chkModTheming = document.getElementById('chkModTheming');
+  // Unified Themes Catalog Elements
+  const themingStatusTitle = document.getElementById('themingStatusTitle');
   const themingDesc = document.getElementById('themingDesc');
-  const themePreviewBanner = document.getElementById('themePreviewBanner');
-  const themePreviewTopbar = document.getElementById('themePreviewTopbar');
-  const themePreviewActiveTab = document.getElementById('themePreviewActiveTab');
-  const themePreviewBody = document.getElementById('themePreviewBody');
-  const themePreviewBadge = document.getElementById('themePreviewBadge');
-  const themeChips = document.querySelectorAll('.theme-chip');
-  const customColorRow = document.getElementById('customColorRow');
-  const customColorPicker = document.getElementById('customColorPicker');
-  const customColorHex = document.getElementById('customColorHex');
-  const customChipDot = document.getElementById('customChipDot');
   const chkApplyNavigation = document.getElementById('chkApplyNavigation');
+  const btnClearActiveTheme = document.getElementById('btnClearActiveTheme');
+  const txtSearchThemes = document.getElementById('txtSearchThemes');
+  const themeFilterPills = document.querySelectorAll('.filter-pill[data-theme-filter]');
+  const themesCatalogGrid = document.getElementById('themesCatalogGrid');
+
+  const mainStageEls = {
+    stage: document.getElementById('themePreviewStage'),
+    header: document.getElementById('themePreviewHeader'),
+    tabActive: document.getElementById('themePreviewTabActive'),
+    tabIdle: document.getElementById('themePreviewTabIdle'),
+    badge: document.getElementById('themePreviewBadge'),
+    canvas: document.getElementById('themePreviewCanvas'),
+    card: document.getElementById('themePreviewCard'),
+    muted: document.getElementById('themePreviewMuted'),
+    text: document.getElementById('themePreviewText'),
+    link: document.getElementById('themePreviewLink'),
+    btn: document.getElementById('themePreviewBtn')
+  };
+
+  // Theme Studio Modal Elements
+  const themeStudioBackdrop = document.getElementById('themeStudioBackdrop');
+  const studioModalTitle = document.getElementById('studioModalTitle');
+  const btnCloseThemeStudio = document.getElementById('btnCloseThemeStudio');
+  const btnCancelThemeStudio = document.getElementById('btnCancelThemeStudio');
+  const studioThemeName = document.getElementById('studioThemeName');
+  const studioThemeAuthor = document.getElementById('studioThemeAuthor');
+  const studioThemeDesc = document.getElementById('studioThemeDesc');
+  const studioModeBtns = document.querySelectorAll('.mode-seg-btn[data-studio-mode]');
+  const studioAccentHint = document.getElementById('studioAccentHint');
+  const btnAutoDerivePalette = document.getElementById('btnAutoDerivePalette');
+  const studioTokensGrid = document.getElementById('studioTokensGrid');
+  const studioContrastBadge = document.getElementById('studioContrastBadge');
+  const studioJsonTextarea = document.getElementById('studioJsonTextarea');
+  const btnApplyStudioJson = document.getElementById('btnApplyStudioJson');
+  const studioValidationMsg = document.getElementById('studioValidationMsg');
+  const btnExportStudioTheme = document.getElementById('btnExportStudioTheme');
+  const btnSaveThemeOnly = document.getElementById('btnSaveThemeOnly');
+  const btnSaveAndActivateTheme = document.getElementById('btnSaveAndActivateTheme');
+
+  const studioStageEls = {
+    stage: document.getElementById('studioPreviewStage'),
+    header: document.getElementById('studioPreviewHeader'),
+    tabActive: document.getElementById('studioPreviewTabActive'),
+    tabIdle: document.getElementById('studioPreviewTabIdle'),
+    badge: null,
+    canvas: document.getElementById('studioPreviewCanvas'),
+    card: document.getElementById('studioPreviewCard'),
+    muted: document.getElementById('studioPreviewMuted'),
+    text: document.getElementById('studioPreviewText'),
+    link: document.getElementById('studioPreviewLink'),
+    btn: document.getElementById('studioPreviewBtn')
+  };
 
   // Custom Plugin Importer Elements
   const modDropzone = document.getElementById('modDropzone');
@@ -592,10 +680,16 @@
     const meta = PAGE_META[activePage] || PAGE_META.plugins;
     if (activePageTitle) activePageTitle.textContent = meta.title;
     if (activePageSubtitle) activePageSubtitle.textContent = meta.subtitle;
-    document.title = `${meta.title} — Salesforce Enhancer`;
+    document.title = `${meta.title} - Salesforce Enhancer`;
 
     if (btnHeaderImportMod) {
       btnHeaderImportMod.style.display = activePage === 'plugins' ? 'inline-flex' : 'none';
+    }
+    if (btnHeaderImportTheme) {
+      btnHeaderImportTheme.style.display = activePage === 'themes' ? 'inline-flex' : 'none';
+    }
+    if (btnHeaderNewTheme) {
+      btnHeaderNewTheme.style.display = activePage === 'themes' ? 'inline-flex' : 'none';
     }
 
     if (updateHistory && window.history && window.history.replaceState) {
@@ -604,6 +698,7 @@
       nextUrl.searchParams.delete('focus');
       nextUrl.searchParams.delete('mode');
       if (activePage !== 'import-plugin') nextUrl.searchParams.delete('edit');
+      if (activePage !== 'themes') nextUrl.searchParams.delete('studio');
       window.history.replaceState(null, '', nextUrl.toString());
     }
   }
@@ -627,18 +722,27 @@
     btnOpenKeybindsPage.addEventListener('click', () => navigateToPage('keybinds', true));
   }
 
+  const THEME_SWITCH_MIN_MS = 220;
+  let nextThemePersistAt = 0;
+  let pendingThemePersistTimer = null;
+  let pendingThemePersistCallback = null;
+
   function persistCurrentSettings(onComplete) {
-    const activeThemeDef = THEMES[currentSettings.theme?.preset] || THEMES['classic'];
+    if (pendingThemePersistTimer !== null) {
+      clearTimeout(pendingThemePersistTimer);
+      pendingThemePersistTimer = null;
+    }
+    currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+    currentSettings.modules.theming = Boolean(currentSettings.themes.activeThemeId);
+    const activeTheme = SFEThemes.resolveActiveTheme(currentSettings);
     const payload = {
       sf_enhancer_settings: currentSettings,
       sf_appearance_settings: {
-        theme: currentSettings.theme?.preset || 'classic',
-        accentColor:
-          currentSettings.theme?.preset === 'custom'
-            ? currentSettings.theme?.customAccent || '#8b5cf6'
-            : activeThemeDef.accent,
-        isDarkMode: !!activeThemeDef.isDark,
-        applyToSalesforce: !!(currentSettings.modules?.theming && currentSettings.theme?.applyToNavigation),
+        version: '1.5.0',
+        themes: currentSettings.themes,
+        accentColor: activeTheme ? activeTheme.accent : '#0176d3',
+        isDarkMode: Boolean(activeTheme && activeTheme.isDark),
+        applyToSalesforce: Boolean(activeTheme && currentSettings.themes.applyToNavigation !== false),
         modules: currentSettings.modules,
         subtabs: currentSettings.subtabs,
         hideAppName: currentSettings.hideAppName,
@@ -685,6 +789,47 @@
     }
   }
 
+  function flushPendingThemePersist() {
+    if (pendingThemePersistTimer !== null) {
+      clearTimeout(pendingThemePersistTimer);
+      pendingThemePersistTimer = null;
+      const cb = pendingThemePersistCallback;
+      pendingThemePersistCallback = null;
+      nextThemePersistAt = Date.now() + THEME_SWITCH_MIN_MS;
+      persistCurrentSettings(cb);
+    }
+  }
+
+  function persistThemeThrottled(onComplete) {
+    if (typeof onComplete === 'function') {
+      pendingThemePersistCallback = onComplete;
+    }
+    const now = Date.now();
+    if (pendingThemePersistTimer !== null) {
+      clearTimeout(pendingThemePersistTimer);
+      pendingThemePersistTimer = null;
+    }
+    if (now >= nextThemePersistAt) {
+      const cb = pendingThemePersistCallback;
+      pendingThemePersistCallback = null;
+      nextThemePersistAt = now + THEME_SWITCH_MIN_MS;
+      persistCurrentSettings(cb);
+    } else {
+      pendingThemePersistTimer = setTimeout(() => {
+        pendingThemePersistTimer = null;
+        const cb = pendingThemePersistCallback;
+        pendingThemePersistCallback = null;
+        nextThemePersistAt = Date.now() + THEME_SWITCH_MIN_MS;
+        persistCurrentSettings(cb);
+      }, Math.max(16, nextThemePersistAt - now));
+    }
+  }
+
+  window.addEventListener('pagehide', flushPendingThemePersist);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingThemePersist();
+  });
+
   function applyPluginsFilter() {
     const q = (txtSearchPlugins ? txtSearchPlugins.value : '').trim().toLowerCase();
     const cards = document.querySelectorAll('#pagePlugins .plugin-card');
@@ -725,28 +870,222 @@
     });
   });
 
-  function updateThemePreviewBanner(themeDef, accent) {
-    if (!themePreviewBanner || !themePreviewTopbar || !themePreviewBody) return;
-    const isEnabled = !!currentSettings.modules.theming;
-    const bg = isEnabled ? themeDef.bg : '#ffffff';
-    const text = isEnabled ? themeDef.text : '#0f172a';
-    const contrast = getContrastColor(accent);
+  function renderStagePreview(els, enrichedTheme, applyNav = true) {
+    if (!els || !els.stage || !els.header || !els.card) return;
+    const isFull = Boolean(enrichedTheme && enrichedTheme.isFullPalette);
+    const accent = enrichedTheme ? enrichedTheme.accent : '#0176d3';
+    const contrast = enrichedTheme ? enrichedTheme.contrast : '#ffffff';
+    const bg = isFull ? enrichedTheme.bg : '#f3f3f3';
+    const surface = isFull ? enrichedTheme.surface : '#ffffff';
+    const surfaceAlt = isFull ? enrichedTheme.surfaceAlt : '#f8fafc';
+    const border = isFull ? enrichedTheme.border : '#dddbda';
+    const text = isFull ? enrichedTheme.text : '#181818';
+    const muted = isFull ? enrichedTheme.textMuted : '#706e6b';
+    const link = isFull ? enrichedTheme.link : accent;
 
-    themePreviewTopbar.style.background = bg;
-    themePreviewTopbar.style.color = text;
-    themePreviewTopbar.style.borderBottomColor = accent;
-    if (themePreviewActiveTab) {
-      themePreviewActiveTab.style.background = accent;
-      themePreviewActiveTab.style.color = contrast;
-      themePreviewActiveTab.style.borderColor = accent;
+    els.stage.style.background = bg;
+    els.stage.style.borderColor = border;
+
+    els.header.style.background = surface;
+    els.header.style.color = text;
+    els.header.style.borderBottom = applyNav && enrichedTheme
+      ? `2px solid ${accent}`
+      : `1px solid ${border}`;
+
+    if (els.tabActive) {
+      els.tabActive.style.background = surface;
+      els.tabActive.style.color = text;
+      els.tabActive.style.borderColor = border;
+      els.tabActive.style.borderTop = applyNav && enrichedTheme ? `2px solid ${accent}` : `1px solid ${border}`;
     }
-    themePreviewBody.style.background = themeDef.isDark && isEnabled ? 'rgba(15, 23, 42, 0.92)' : '#f8fafc';
-    themePreviewBody.style.color = themeDef.isDark && isEnabled ? '#e2e8f0' : '#475569';
-    if (themePreviewBadge) {
-      themePreviewBadge.style.background = accent;
-      themePreviewBadge.style.color = contrast;
-      themePreviewBadge.textContent = isEnabled ? themeDef.name : 'Native Salesforce';
+    if (els.tabIdle) {
+      els.tabIdle.style.background = surfaceAlt;
+      els.tabIdle.style.color = muted;
+      els.tabIdle.style.borderColor = border;
     }
+    if (els.badge) {
+      els.badge.style.background = enrichedTheme ? accent : '#e2e8f0';
+      els.badge.style.color = enrichedTheme ? contrast : '#334155';
+      els.badge.textContent = enrichedTheme ? enrichedTheme.name : 'Native Salesforce';
+    }
+    if (els.canvas) {
+      els.canvas.style.background = bg;
+    }
+    els.card.style.background = surface;
+    els.card.style.borderColor = border;
+    if (els.muted) els.muted.style.color = muted;
+    if (els.text) els.text.style.color = text;
+    if (els.link) els.link.style.color = link;
+    if (els.btn) {
+      els.btn.style.background = accent;
+      els.btn.style.color = contrast;
+    }
+  }
+
+  function getModeBadgeMeta(mode) {
+    if (mode === 'dark') return { label: 'Dark', cls: 'tag-pill tag-pill-dark' };
+    if (mode === 'light') return { label: 'Light', cls: 'tag-pill tag-pill-light' };
+    return { label: 'Accent', cls: 'tag-pill tag-pill-accent' };
+  }
+
+  function renderThemesCatalog() {
+    if (!themesCatalogGrid) return;
+    currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+    const activeId = currentSettings.themes.activeThemeId;
+    const customList = currentSettings.themes.customThemes || [];
+    const unified = [...customList, ...SFEThemes.BUILTIN_THEMES];
+    const query = (txtSearchThemes ? txtSearchThemes.value : '').trim().toLowerCase();
+
+    const filtered = unified.filter((theme) => {
+      const isActive = theme.id === activeId;
+      const isBuiltin = !!theme.builtin;
+      if (activeThemeFilter === 'active' && !isActive) return false;
+      if (activeThemeFilter === 'builtin' && !isBuiltin) return false;
+      if (activeThemeFilter === 'custom' && isBuiltin) return false;
+      if (activeThemeFilter === 'dark' && theme.mode !== 'dark') return false;
+      if (activeThemeFilter === 'light' && theme.mode !== 'light') return false;
+      if (activeThemeFilter === 'accent' && theme.mode !== 'accent') return false;
+
+      if (query) {
+        const hay = `${theme.name} ${theme.id} ${theme.mode} ${theme.author || ''} ${theme.description || ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      themesCatalogGrid.innerHTML = `
+        <div class="panel-card" style="grid-column: 1 / -1; text-align:center; padding:28px 18px; color:var(--subtext);">
+          No themes match the current filter. Click <strong>+ New Theme</strong> to build a custom palette.
+        </div>
+      `;
+      return;
+    }
+
+    themesCatalogGrid.innerHTML = filtered
+      .map((theme) => {
+        const t = SFEThemes.enrichThemeTokens(theme);
+        const isActive = theme.id === activeId;
+        const isBuiltin = !!theme.builtin;
+        const modeBadge = getModeBadgeMeta(theme.mode);
+        const sourceBadge = isBuiltin
+          ? '<span class="tag-pill">Built-in</span>'
+          : '<span class="tag-pill tag-pill-custom">Custom</span>';
+
+        const paletteStops = [
+          { label: 'Canvas', hex: t.bg },
+          { label: 'Surface', hex: t.surface },
+          { label: 'Alt Surface', hex: t.surfaceAlt },
+          { label: 'Accent', hex: t.accent },
+          { label: 'Link', hex: t.link }
+        ]
+          .map((s) => `<span class="theme-palette-stop" style="background:${escapeHtml(s.hex)};" title="${escapeHtml(s.label)}: ${escapeHtml(s.hex)}"></span>`)
+          .join('');
+
+        const actionsHtml = isBuiltin
+          ? `
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="btn btn-neutral btn-sm theme-btn-duplicate" data-theme-id="${escapeHtml(theme.id)}">Customize Copy</button>
+              <button type="button" class="btn btn-neutral btn-sm theme-btn-export" data-theme-id="${escapeHtml(theme.id)}">Export</button>
+            </div>
+          `
+          : `
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-neutral btn-sm theme-btn-edit" data-theme-id="${escapeHtml(theme.id)}">Edit</button>
+              <button type="button" class="btn btn-neutral btn-sm theme-btn-duplicate" data-theme-id="${escapeHtml(theme.id)}">Duplicate</button>
+              <button type="button" class="btn btn-neutral btn-sm theme-btn-export" data-theme-id="${escapeHtml(theme.id)}">Export</button>
+            </div>
+            <button type="button" class="btn btn-danger-ghost btn-sm theme-btn-delete" data-theme-id="${escapeHtml(theme.id)}">Delete</button>
+          `;
+
+        return `
+          <div class="plugin-card ${isActive ? 'theme-card-active' : ''}" data-theme-id="${escapeHtml(theme.id)}">
+            <div>
+              <div class="theme-palette-bar">${paletteStops}</div>
+              <div class="plugin-card-head" style="margin-top:10px;">
+                <div>
+                  <div class="plugin-title-row">
+                    <span class="plugin-name">${escapeHtml(theme.name)}</span>
+                    ${sourceBadge}
+                    <span class="${modeBadge.cls}">${modeBadge.label}</span>
+                  </div>
+                  ${theme.description ? `<div class="plugin-desc">${escapeHtml(theme.description)}</div>` : ''}
+                </div>
+                <label class="switch" title="${isActive ? 'Disable theme and return to Native Salesforce' : 'Activate this theme'}">
+                  <input type="checkbox" class="theme-card-toggle" data-theme-id="${escapeHtml(theme.id)}" ${isActive ? 'checked' : ''}>
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+            <div class="plugin-card-footer">
+              ${actionsHtml}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    themesCatalogGrid.querySelectorAll('.theme-card-toggle').forEach((chk) => {
+      chk.addEventListener('change', (e) => {
+        const themeId = chk.dataset.themeId;
+        currentSettings.themes.activeThemeId = e.target.checked ? themeId : null;
+        currentSettings.modules.theming = Boolean(currentSettings.themes.activeThemeId);
+        updateUI();
+        persistThemeThrottled();
+      });
+    });
+
+    themesCatalogGrid.querySelectorAll('.theme-btn-edit').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = SFEThemes.resolveThemeById(currentSettings, btn.dataset.themeId);
+        if (found && !found.builtin) openThemeStudio(found, { isEdit: true });
+      });
+    });
+
+    themesCatalogGrid.querySelectorAll('.theme-btn-duplicate').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = SFEThemes.resolveThemeById(currentSettings, btn.dataset.themeId);
+        if (!found) return;
+        const copy = JSON.parse(JSON.stringify(found));
+        copy.name = `${found.name} Copy`;
+        copy.id = '';
+        copy.builtin = false;
+        copy.author = 'Custom';
+        openThemeStudio(copy, { isEdit: false });
+      });
+    });
+
+    themesCatalogGrid.querySelectorAll('.theme-btn-export').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = SFEThemes.resolveThemeById(currentSettings, btn.dataset.themeId);
+        if (!found) return;
+        const exportObj = {
+          schemaVersion: SFEThemes.THEME_SCHEMA_VERSION,
+          id: found.id,
+          name: found.name,
+          description: found.description || '',
+          author: found.author || (found.builtin ? 'Built-in' : 'Custom'),
+          mode: found.mode,
+          colors: Object.assign({}, found.colors)
+        };
+        triggerDownloadJson(`${found.id}.sfe-theme.json`, exportObj);
+      });
+    });
+
+    themesCatalogGrid.querySelectorAll('.theme-btn-delete').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const themeId = btn.dataset.themeId;
+        const target = (currentSettings.themes.customThemes || []).find((t) => t.id === themeId);
+        if (!target) return;
+        currentSettings.themes.customThemes = currentSettings.themes.customThemes.filter((t) => t.id !== themeId);
+        if (currentSettings.themes.activeThemeId === themeId) {
+          currentSettings.themes.activeThemeId = null;
+          currentSettings.modules.theming = false;
+        }
+        updateUI();
+        persistCurrentSettings(() => showStatus(`Deleted theme "${target.name}".`));
+      });
+    });
   }
 
   function updateLoadingPreview() {
@@ -1062,39 +1401,36 @@
     }
 
     // Themes
-    const isThemingEnabled = !!currentSettings.modules.theming;
-    if (chkModTheming) chkModTheming.checked = isThemingEnabled;
-    const activeThemeDef = THEMES[currentSettings.theme.preset] || THEMES['classic'];
-    const resolvedAccent = currentSettings.theme.preset === 'custom'
-      ? currentSettings.theme.customAccent
-      : activeThemeDef.accent;
+    currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+    currentSettings.modules.theming = Boolean(currentSettings.themes.activeThemeId);
+    const activeTheme = SFEThemes.resolveActiveTheme(currentSettings);
 
-    if (isThemingEnabled) {
-      if (themingDesc) themingDesc.textContent = `Active Theme: ${activeThemeDef.name}`;
-      updateThemeColors(resolvedAccent);
+    if (themesActiveBadge) {
+      themesActiveBadge.textContent = activeTheme ? 'Active' : 'Off';
+    }
+    if (btnClearActiveTheme) {
+      btnClearActiveTheme.style.display = activeTheme ? 'inline-flex' : 'none';
+    }
+
+    if (activeTheme) {
+      if (themingStatusTitle) themingStatusTitle.textContent = `Active Theme: ${activeTheme.name}`;
+      if (themingDesc) {
+        themingDesc.textContent = activeTheme.description || `${activeTheme.mode.toUpperCase()} theme applied across Salesforce Lightning.`;
+      }
+      updateThemeColors(activeTheme.accent);
     } else {
-      if (themingDesc) themingDesc.textContent = 'Disabled. Native Salesforce theme active.';
+      if (themingStatusTitle) themingStatusTitle.textContent = 'Native Salesforce';
+      if (themingDesc) {
+        themingDesc.textContent = 'No custom theme active. Toggle any built-in or custom theme below to style Salesforce.';
+      }
       updateThemeColors('#0176d3');
     }
-    updateThemePreviewBanner(activeThemeDef, resolvedAccent);
 
-    themeChips.forEach((chip) => {
-      chip.classList.toggle('active', chip.dataset.theme === currentSettings.theme.preset);
-    });
-
-    if (customColorRow) {
-      if (currentSettings.theme.preset === 'custom') {
-        customColorRow.style.display = 'flex';
-        if (customColorPicker) customColorPicker.value = currentSettings.theme.customAccent;
-        if (customColorHex) customColorHex.value = currentSettings.theme.customAccent;
-        if (customChipDot) customChipDot.style.background = currentSettings.theme.customAccent;
-      } else {
-        customColorRow.style.display = 'none';
-      }
-    }
+    renderStagePreview(mainStageEls, activeTheme, currentSettings.themes.applyToNavigation !== false);
     if (chkApplyNavigation) {
-      chkApplyNavigation.checked = currentSettings.theme.applyToNavigation !== false;
+      chkApplyNavigation.checked = currentSettings.themes.applyToNavigation !== false;
     }
+    renderThemesCatalog();
 
     renderModsViews();
     renderKeybindsList();
@@ -1278,16 +1614,7 @@
     const commitWithLatest = (res) => {
       const loaded = res?.sf_enhancer_settings || res?.sf_appearance_settings;
       if (loaded && typeof loaded === 'object') {
-        if (loaded.modules) currentSettings.modules = Object.assign({}, currentSettings.modules, loaded.modules);
-        if (loaded.subtabs) currentSettings.subtabs = Object.assign({}, currentSettings.subtabs, loaded.subtabs);
-        if (loaded.hideAppName !== undefined) currentSettings.hideAppName = loaded.hideAppName;
-        if (loaded.inspectorMods && Array.isArray(loaded.inspectorMods.mods)) {
-          currentSettings.inspectorMods = { mods: loaded.inspectorMods.mods.slice() };
-        }
-        if (loaded.theme) currentSettings.theme = Object.assign({}, currentSettings.theme, loaded.theme);
-        if (loaded.loadingImage) {
-          currentSettings.loadingImage = Object.assign({}, currentSettings.loadingImage, loaded.loadingImage);
-        }
+        currentSettings = normalizeLoadedSettings(loaded);
       }
 
       if (!currentSettings.inspectorMods || !Array.isArray(currentSettings.inspectorMods.mods)) {
@@ -1590,6 +1917,89 @@
     });
   }
 
+  // Smart JSON router: distinguishes .sfe-theme.json (Themes) from .sfe.json (Plugins)
+  function isLikelyThemeJsonObject(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    if (Array.isArray(obj.themes)) return true;
+    const item = Array.isArray(obj) ? obj[0] : obj;
+    if (!item || typeof item !== 'object') return false;
+    if (item.target || item.view || item.pipeline) return false;
+    return Boolean(item.colors || item.mode === 'dark' || item.mode === 'light' || item.mode === 'accent');
+  }
+
+  function installThemesFromRawText(rawText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(String(rawText || '').trim());
+    } catch (err) {
+      showStatus(`Invalid Theme JSON: ${err.message || err}`, true);
+      return;
+    }
+
+    let normalizedList;
+    try {
+      const incoming = Array.isArray(parsed)
+        ? parsed
+        : parsed && Array.isArray(parsed.themes)
+          ? parsed.themes
+          : [parsed];
+      if (!incoming.length) throw new Error('No theme definitions found in JSON.');
+      normalizedList = incoming.map((item) => SFEThemes.validateAndNormalizeTheme(item, { strict: true }));
+    } catch (err) {
+      showStatus(err.message || String(err), true);
+      return;
+    }
+
+    currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+    for (const theme of normalizedList) {
+      const idx = currentSettings.themes.customThemes.findIndex((t) => t.id === theme.id);
+      if (idx >= 0) currentSettings.themes.customThemes[idx] = theme;
+      else currentSettings.themes.customThemes.unshift(theme);
+    }
+    currentSettings.themes.activeThemeId = normalizedList[0].id;
+    currentSettings.modules.theming = true;
+    navigateToPage('themes', true);
+    updateUI();
+    persistCurrentSettings(() => {
+      showStatus(`Imported and activated ${normalizedList.map((t) => `"${t.name}"`).join(', ')}.`);
+    });
+  }
+
+  function handleThemeFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      installThemesFromRawText(String(e.target.result || ''));
+    };
+    reader.onerror = () => showStatus('Failed to read theme JSON file.', true);
+    reader.readAsText(file);
+  }
+
+  function routeDroppedJsonFile(file) {
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.sfe-theme.json')) {
+      handleThemeFile(file);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = String(e.target.result || '');
+      try {
+        const parsed = JSON.parse(text);
+        if (isLikelyThemeJsonObject(parsed)) {
+          installThemesFromRawText(text);
+          return;
+        }
+      } catch (_) {}
+      navigateToPage('import-plugin', true);
+      if (modJsonTextarea) modJsonTextarea.value = text;
+      updateEditorSchemaSummary();
+      installAndSaveModsFromRawText(text);
+    };
+    reader.readAsText(file);
+  }
+
   // Global window drop & paste routed cleanly to the appropriate upload handler
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => {
@@ -1598,8 +2008,7 @@
     if (files && files.length > 0) {
       const f = files[0];
       if (f.name.toLowerCase().endsWith('.json')) {
-        navigateToPage('import-plugin', true);
-        handleModFile(f);
+        routeDroppedJsonFile(f);
       } else {
         navigateToPage('loading-animation', true);
         handleGifFile(f);
@@ -1614,8 +2023,7 @@
     if (clipboard.files && clipboard.files.length > 0) {
       const f = clipboard.files[0];
       if (f.name.toLowerCase().endsWith('.json')) {
-        navigateToPage('import-plugin', true);
-        handleModFile(f);
+        routeDroppedJsonFile(f);
       } else {
         navigateToPage('loading-animation', true);
         handleGifFile(f);
@@ -1633,57 +2041,324 @@
     }
   });
 
-  // Theme Listeners
-  if (chkModTheming) {
-    chkModTheming.addEventListener('change', (e) => {
-      currentSettings.modules.theming = e.target.checked;
-      updateUI();
-      persistCurrentSettings();
+  // =========================================================================
+  // UNIFIED THEMES & THEME STUDIO LISTENERS
+  // =========================================================================
+  function buildStudioThemeObject() {
+    const cleanName = (studioThemeName?.value || '').trim() || 'Custom Theme';
+    const desiredId = studioEditingThemeId || SFEThemes.slugifyThemeId(cleanName);
+    return SFEThemes.validateAndNormalizeTheme({
+      id: desiredId,
+      name: cleanName,
+      description: (studioThemeDesc?.value || '').trim(),
+      author: (studioThemeAuthor?.value || '').trim() || 'Custom',
+      mode: studioDraft.mode,
+      colors: Object.assign({}, studioDraft.colors)
     });
   }
 
-  themeChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const preset = chip.dataset.theme;
-      if (!preset) return;
-      currentSettings.theme.preset = preset;
-      currentSettings.modules.theming = true;
+  function syncStudioPreviewAndJson(skipJsonBox = false) {
+    const built = buildStudioThemeObject();
+    if (!built) return;
+    const enriched = SFEThemes.enrichThemeTokens(built);
+    renderStagePreview(studioStageEls, enriched, true);
+
+    if (studioContrastBadge) {
+      if (built.mode === 'accent') {
+        const ratio = SFEThemes.getContrastRatio(enriched.accent, '#ffffff');
+        studioContrastBadge.textContent = `Accent vs White: ${ratio.toFixed(1)}:1`;
+      } else {
+        const ratio = SFEThemes.getContrastRatio(enriched.text, enriched.surface);
+        const grade = ratio >= 7 ? 'AAA' : ratio >= 4.5 ? 'AA' : 'Low';
+        studioContrastBadge.textContent = `Text Contrast: ${ratio.toFixed(1)}:1 (${grade})`;
+      }
+    }
+
+    studioModeBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.studioMode === studioDraft.mode);
+    });
+    if (studioAccentHint) {
+      studioAccentHint.style.display = studioDraft.mode === 'accent' ? 'block' : 'none';
+    }
+
+    if (studioTokensGrid) {
+      studioTokensGrid.querySelectorAll('.token-item').forEach((row) => {
+        const key = row.dataset.tokenKey;
+        const isSurface = key !== 'accent';
+        row.classList.toggle('dimmed', studioDraft.mode === 'accent' && isSurface);
+        const picker = row.querySelector('.token-color-picker');
+        const hexIn = row.querySelector('.token-hex-input');
+        const val = SFEThemes.normalizeHex(studioDraft.colors[key], '#0176d3');
+        if (picker && picker.value !== val) picker.value = val;
+        if (hexIn && document.activeElement !== hexIn) hexIn.value = val;
+      });
+    }
+
+    if (!skipJsonBox && studioJsonTextarea) {
+      const exportObj = {
+        schemaVersion: SFEThemes.THEME_SCHEMA_VERSION,
+        id: built.id,
+        name: built.name,
+        description: built.description,
+        author: built.author,
+        mode: built.mode,
+        colors: built.colors
+      };
+      studioJsonTextarea.value = JSON.stringify(exportObj, null, 2);
+      if (studioValidationMsg) {
+        studioValidationMsg.style.color = 'var(--subtext)';
+        studioValidationMsg.textContent = 'Synced with controls above.';
+      }
+    }
+  }
+
+  function renderStudioTokenInputs() {
+    if (!studioTokensGrid) return;
+    studioTokensGrid.innerHTML = TOKEN_FIELDS.map(
+      (f) => `
+        <div class="token-item" data-token-key="${f.key}">
+          <div class="token-item-meta">
+            <div class="token-item-name">${escapeHtml(f.label)}</div>
+            <div class="token-item-sub">${escapeHtml(f.sub)}</div>
+          </div>
+          <div class="token-item-controls">
+            <input type="color" class="token-color-picker" data-token-key="${f.key}" value="${escapeHtml(studioDraft.colors[f.key] || '#0176d3')}">
+            <input type="text" class="token-hex-input" data-token-key="${f.key}" value="${escapeHtml(studioDraft.colors[f.key] || '#0176d3')}" maxlength="7">
+          </div>
+        </div>
+      `
+    ).join('');
+
+    studioTokensGrid.querySelectorAll('.token-color-picker').forEach((picker) => {
+      picker.addEventListener('input', (e) => {
+        const key = picker.dataset.tokenKey;
+        studioDraft.colors[key] = SFEThemes.normalizeHex(e.target.value, studioDraft.colors[key]);
+        const hexIn = studioTokensGrid.querySelector(`.token-hex-input[data-token-key="${key}"]`);
+        if (hexIn) hexIn.value = studioDraft.colors[key];
+        syncStudioPreviewAndJson(false);
+      });
+    });
+
+    studioTokensGrid.querySelectorAll('.token-hex-input').forEach((hexIn) => {
+      hexIn.addEventListener('input', (e) => {
+        let raw = e.target.value.trim();
+        if (raw && !raw.startsWith('#')) raw = '#' + raw;
+        if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw)) {
+          const key = hexIn.dataset.tokenKey;
+          studioDraft.colors[key] = SFEThemes.normalizeHex(raw, studioDraft.colors[key]);
+          syncStudioPreviewAndJson(false);
+        }
+      });
+      hexIn.addEventListener('blur', () => {
+        const key = hexIn.dataset.tokenKey;
+        hexIn.value = studioDraft.colors[key];
+      });
+    });
+  }
+
+  function openThemeStudio(baseTheme = null, { isEdit = false } = {}) {
+    if (!themeStudioBackdrop) return;
+    if (baseTheme) {
+      studioEditingThemeId = isEdit ? baseTheme.id : null;
+      studioDraft = {
+        id: isEdit ? baseTheme.id : '',
+        name: baseTheme.name || 'Custom Theme',
+        description: baseTheme.description || '',
+        author: baseTheme.author || 'Custom',
+        mode: baseTheme.mode || 'dark',
+        colors: Object.assign({}, SFEThemes.enrichThemeTokens(baseTheme).colors)
+      };
+    } else {
+      studioEditingThemeId = null;
+      studioDraft = {
+        id: '',
+        name: 'Midnight Indigo',
+        description: 'Custom dark palette for Salesforce Lightning.',
+        author: 'Custom',
+        mode: 'dark',
+        colors: SFEThemes.derivePaletteFromSeed('dark', '#161822', '#6366f1')
+      };
+    }
+
+    if (studioModalTitle) {
+      studioModalTitle.textContent = isEdit ? `Edit Theme: ${studioDraft.name}` : 'Create Custom Theme';
+    }
+    if (studioThemeName) studioThemeName.value = studioDraft.name;
+    if (studioThemeAuthor) studioThemeAuthor.value = studioDraft.author;
+    if (studioThemeDesc) studioThemeDesc.value = studioDraft.description;
+
+    renderStudioTokenInputs();
+    syncStudioPreviewAndJson(false);
+    themeStudioBackdrop.classList.add('open');
+  }
+
+  function closeThemeStudio() {
+    if (themeStudioBackdrop) themeStudioBackdrop.classList.remove('open');
+  }
+
+  function commitStudioTheme(activateAfterSave) {
+    const rawName = (studioThemeName?.value || '').trim();
+    if (!rawName) {
+      if (studioValidationMsg) {
+        studioValidationMsg.style.color = '#b91c1c';
+        studioValidationMsg.textContent = 'Please enter a Theme Name.';
+      }
+      if (studioThemeName) studioThemeName.focus();
+      return;
+    }
+
+    const themeObj = buildStudioThemeObject();
+    if (!themeObj) return;
+
+    currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+    const list = currentSettings.themes.customThemes;
+
+    if (studioEditingThemeId) {
+      const existingIdx = list.findIndex((t) => t.id === studioEditingThemeId);
+      themeObj.id = studioEditingThemeId;
+      if (existingIdx >= 0) list[existingIdx] = themeObj;
+      else list.unshift(themeObj);
+    } else {
+      // Ensure unique ID when creating a brand-new custom theme
+      let baseId = themeObj.id;
+      let suffix = 2;
+      while (list.some((t) => t.id === themeObj.id) || SFEThemes.BUILTIN_THEMES.some((b) => b.id === themeObj.id)) {
+        themeObj.id = `${baseId}-${suffix++}`;
+      }
+      list.unshift(themeObj);
+    }
+
+    if (activateAfterSave) {
+      currentSettings.themes.activeThemeId = themeObj.id;
+    }
+    currentSettings.modules.theming = Boolean(currentSettings.themes.activeThemeId);
+
+    closeThemeStudio();
+    updateUI();
+    persistCurrentSettings(() => {
+      showStatus(
+        activateAfterSave
+          ? `Saved and activated "${themeObj.name}".`
+          : `Saved custom theme "${themeObj.name}".`
+      );
+    });
+  }
+
+  if (btnHeaderNewTheme) {
+    btnHeaderNewTheme.addEventListener('click', () => openThemeStudio(null, { isEdit: false }));
+  }
+  if (btnHeaderImportTheme && themeFileInput) {
+    btnHeaderImportTheme.addEventListener('click', () => themeFileInput.click());
+    themeFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleThemeFile(file);
+      themeFileInput.value = '';
+    });
+  }
+  if (btnClearActiveTheme) {
+    btnClearActiveTheme.addEventListener('click', () => {
+      currentSettings.themes.activeThemeId = null;
+      currentSettings.modules.theming = false;
       updateUI();
-      persistCurrentSettings();
+      persistThemeThrottled(() => showStatus('Returned to Native Salesforce theme.'));
+    });
+  }
+  if (chkApplyNavigation) {
+    chkApplyNavigation.addEventListener('change', (e) => {
+      currentSettings.themes.applyToNavigation = e.target.checked;
+      updateUI();
+      persistThemeThrottled();
+    });
+  }
+  if (txtSearchThemes) {
+    txtSearchThemes.addEventListener('input', renderThemesCatalog);
+  }
+  themeFilterPills.forEach((pill) => {
+    pill.addEventListener('click', () => {
+      activeThemeFilter = pill.dataset.themeFilter || 'all';
+      themeFilterPills.forEach((p) => p.classList.toggle('active', p === pill));
+      renderThemesCatalog();
     });
   });
 
-  if (customColorPicker) {
-    customColorPicker.addEventListener('input', (e) => {
-      currentSettings.theme.customAccent = e.target.value;
-      if (customColorHex) customColorHex.value = e.target.value;
-      if (customChipDot) customChipDot.style.background = e.target.value;
-      updateThemeColors(e.target.value);
-      updateThemePreviewBanner(THEMES['custom'], e.target.value);
-      persistCurrentSettings();
+  if (btnCloseThemeStudio) btnCloseThemeStudio.addEventListener('click', closeThemeStudio);
+  if (btnCancelThemeStudio) btnCancelThemeStudio.addEventListener('click', closeThemeStudio);
+  if (themeStudioBackdrop) {
+    themeStudioBackdrop.addEventListener('click', (e) => {
+      if (e.target === themeStudioBackdrop) closeThemeStudio();
     });
   }
-
-  if (customColorHex) {
-    customColorHex.addEventListener('change', (e) => {
-      let val = e.target.value.trim();
-      if (!val.startsWith('#')) val = '#' + val;
-      if (/^#[0-9a-fA-F]{6}$/.test(val)) {
-        currentSettings.theme.customAccent = val;
-        if (customColorPicker) customColorPicker.value = val;
-        if (customChipDot) customChipDot.style.background = val;
-        updateThemeColors(val);
-        updateThemePreviewBanner(THEMES['custom'], val);
-        persistCurrentSettings();
+  [studioThemeName, studioThemeAuthor, studioThemeDesc].forEach((inp) => {
+    if (inp) inp.addEventListener('input', () => syncStudioPreviewAndJson(false));
+  });
+  studioModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextMode = btn.dataset.studioMode || 'dark';
+      const prevMode = studioDraft.mode;
+      studioDraft.mode = nextMode;
+      if (prevMode !== nextMode && nextMode !== 'accent') {
+        const defaultBg = nextMode === 'dark' ? '#161822' : '#f5f2eb';
+        studioDraft.colors = SFEThemes.derivePaletteFromSeed(nextMode, defaultBg, studioDraft.colors.accent);
+      }
+      syncStudioPreviewAndJson(false);
+    });
+  });
+  if (btnAutoDerivePalette) {
+    btnAutoDerivePalette.addEventListener('click', () => {
+      studioDraft.colors = SFEThemes.derivePaletteFromSeed(
+        studioDraft.mode,
+        studioDraft.colors.bg,
+        studioDraft.colors.accent
+      );
+      syncStudioPreviewAndJson(false);
+    });
+  }
+  if (btnApplyStudioJson && studioJsonTextarea) {
+    btnApplyStudioJson.addEventListener('click', () => {
+      try {
+        const parsed = JSON.parse(studioJsonTextarea.value);
+        const valid = SFEThemes.validateAndNormalizeTheme(parsed, { strict: true });
+        studioDraft.name = valid.name;
+        studioDraft.description = valid.description;
+        studioDraft.author = valid.author;
+        studioDraft.mode = valid.mode;
+        studioDraft.colors = Object.assign({}, valid.colors);
+        if (studioThemeName) studioThemeName.value = valid.name;
+        if (studioThemeAuthor) studioThemeAuthor.value = valid.author;
+        if (studioThemeDesc) studioThemeDesc.value = valid.description;
+        syncStudioPreviewAndJson(false);
+        if (studioValidationMsg) {
+          studioValidationMsg.style.color = '#065f46';
+          studioValidationMsg.textContent = 'Valid .sfe-theme.json applied to controls.';
+        }
+      } catch (err) {
+        if (studioValidationMsg) {
+          studioValidationMsg.style.color = '#b91c1c';
+          studioValidationMsg.textContent = `JSON error: ${err.message || err}`;
+        }
       }
     });
   }
-
-  if (chkApplyNavigation) {
-    chkApplyNavigation.addEventListener('change', (e) => {
-      currentSettings.theme.applyToNavigation = e.target.checked;
-      persistCurrentSettings();
+  if (btnExportStudioTheme) {
+    btnExportStudioTheme.addEventListener('click', () => {
+      const built = buildStudioThemeObject();
+      if (!built) return;
+      triggerDownloadJson(`${built.id}.sfe-theme.json`, {
+        schemaVersion: SFEThemes.THEME_SCHEMA_VERSION,
+        id: built.id,
+        name: built.name,
+        description: built.description,
+        author: built.author,
+        mode: built.mode,
+        colors: built.colors
+      });
     });
+  }
+  if (btnSaveThemeOnly) {
+    btnSaveThemeOnly.addEventListener('click', () => commitStudioTheme(false));
+  }
+  if (btnSaveAndActivateTheme) {
+    btnSaveAndActivateTheme.addEventListener('click', () => commitStudioTheme(true));
   }
 
   if (btnReset) {
@@ -1703,7 +2378,7 @@
   if (api && api.storage && api.storage.onChanged) {
     api.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes.sf_enhancer_settings?.newValue) {
-        currentSettings = Object.assign({}, DEFAULT_SETTINGS, changes.sf_enhancer_settings.newValue);
+        currentSettings = normalizeLoadedSettings(changes.sf_enhancer_settings.newValue);
         updateUI();
       }
     });
@@ -1714,31 +2389,21 @@
 
     if (!api || !api.storage || !api.storage.local) {
       updateUI();
+      if (activePage === 'themes') {
+        if (initialEditThemeId) {
+          const found = SFEThemes.resolveThemeById(currentSettings, initialEditThemeId);
+          if (found && !found.builtin) openThemeStudio(found, { isEdit: true });
+        } else if (initialStudioParam === 'new') {
+          openThemeStudio(null, { isEdit: false });
+        }
+      }
       return;
     }
     try {
       api.storage.local.get(['sf_enhancer_settings', 'sf_appearance_settings'], (res) => {
         const loaded = res?.sf_enhancer_settings || res?.sf_appearance_settings;
         if (loaded && typeof loaded === 'object') {
-          if (loaded.modules) currentSettings.modules = Object.assign({}, currentSettings.modules, loaded.modules);
-          if (loaded.subtabs) {
-            currentSettings.subtabs = {
-              hideAppName: !!(loaded.subtabs.hideAppName !== undefined ? loaded.subtabs.hideAppName : loaded.hideAppName),
-              keybinds: normalizeKeybinds(loaded.subtabs.keybinds)
-            };
-          }
-          if (loaded.hideAppName !== undefined) currentSettings.hideAppName = loaded.hideAppName;
-          if (loaded.inspectorMods && Array.isArray(loaded.inspectorMods.mods)) {
-            currentSettings.inspectorMods = { mods: loaded.inspectorMods.mods };
-          }
-          if (loaded.theme && typeof loaded.theme === 'object') {
-            currentSettings.theme = Object.assign({}, currentSettings.theme, loaded.theme);
-          }
-          if (loaded.loadingImage) {
-            currentSettings.loadingImage = Object.assign({}, currentSettings.loadingImage, loaded.loadingImage);
-          } else if (loaded.loadingUrl) {
-            currentSettings.loadingImage.url = loaded.loadingUrl;
-          }
+          currentSettings = normalizeLoadedSettings(loaded);
         }
         if (
           urlInput &&
@@ -1764,6 +2429,14 @@
         }
         updateEditorSchemaSummary();
         updateUI();
+        if (activePage === 'themes') {
+          if (initialEditThemeId) {
+            const found = SFEThemes.resolveThemeById(currentSettings, initialEditThemeId);
+            if (found && !found.builtin) openThemeStudio(found, { isEdit: true });
+          } else if (initialStudioParam === 'new') {
+            openThemeStudio(null, { isEdit: false });
+          }
+        }
       });
     } catch (_) {
       updateUI();

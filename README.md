@@ -1,6 +1,6 @@
 # Salesforce Enhancer
 
-Salesforce Enhancer is a browser extension for Salesforce Lightning Experience with deep workspace and tab management for **Lightning Console apps** (such as Service Console, Sales Console, and custom Console apps) alongside Lightning-wide productivity tools like Quick Views pinning, composable Custom Plugins (`.sfe.json`), developer themes, and custom loading animations.
+Salesforce Enhancer is a browser extension for Salesforce Lightning Experience with deep workspace and tab management for **Lightning Console apps** (such as Service Console, Sales Console, and custom Console apps) alongside Lightning-wide productivity tools like Quick Views pinning, composable Custom Plugins (`.sfe.json`), unified Built-in & Custom Themes (`.sfe-theme.json`), and custom loading animations.
 
 ## Features
 
@@ -21,7 +21,7 @@ These features activate automatically inside Lightning Console apps and stay out
 - **Quick Views**: Pin favorite list views to the top of the List View Switcher dropdown with manual reordering and A–Z sorting.
 - **Clipboard Fix**: Built-in plugin that fixes empty or truncated Chromium copies from Salesforce Lightning Shadow DOM `<slot>` fields (Highlights Panel values, Knowledge articles, and record detail sections).
 - **Custom Plugins (`.sfe.json`, Schema v2)**: Composable, org-agnostic declarative plugin engine (zero `eval()`). Chain arbitrary `record`, `relatedList`, `dateStatus`, `classify`, `filter`, `dedupe`, `rollup`, `sort`, and `compute` steps and render SLDS-native UI blocks (`badgeRow`, `fieldGrid`, `metaRow`, `drawer`, `list`, `alert`) across **Hover Previews**, **Highlights Panels**, **Record Banners**, and **Right Panes / Record Sidebars** (on both Console and Standard Navigation pages, including cross-object target resolution).
-- **Developer Themes**: Includes Classic SF, Gruvbox Dark/Light, Solarized Dark/Light, Nord, Dracula, One Dark, and Custom accent colors with optional navigation bar and Console tab accent styling.
+- **Unified Themes & Theme Studio (`.sfe-theme.json`)**: One searchable catalog of 11 built-in themes (Catppuccin Mocha, Tokyo Night, Gruvbox Dark/Light, Dracula, Nord, One Dark, Solarized Dark/Light, Rosé Pine Dawn, and Classic Accent) alongside user-created custom palettes. Build Dark, Light, or Accent-only themes in the interactive Theme Studio with one-click palette generation, live WCAG contrast checks, and `.sfe-theme.json` import/export. Powered by `:root` CSS custom properties and shared Constructable `CSSStyleSheet` adoption across LWC Shadow DOM.
 - **Loading Animation**: Built-in plugin to replace the default Salesforce spinner with bundled offline presets (`Parrot`, `Nyan Cat`) or a custom uploaded GIF/image/URL, with configurable display size (`48px`–`128px`) and rotation. Disabled by default.
 
 ### Extension Experience

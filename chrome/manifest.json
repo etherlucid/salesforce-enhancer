@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Salesforce Enhancer",
-  "version": "1.4.3",
-  "version_name": "1.4.3",
+  "version": "1.5.0",
+  "version_name": "1.5.0",
   "description": "Salesforce Lightning tools: Console subtabs & tab shortcuts, Link Interceptor, Quick Views, custom .sfe.json plugins, and themes.",
   "options_ui": {
     "page": "uploader.html",
@@ -61,7 +61,7 @@
       "all_frames": true,
       "match_about_blank": true,
       "css": ["loading-intercept.css"],
-      "js": ["content.js"],
+      "js": ["themes.js", "content.js"],
       "run_at": "document_start"
     },
     {
@@ -80,7 +80,7 @@
       ],
       "all_frames": true,
       "match_about_blank": true,
-      "js": ["page-script.js"],
+      "js": ["themes.js", "page-script.js"],
       "world": "MAIN",
       "run_at": "document_start"
     }
@@ -88,6 +88,7 @@
   "web_accessible_resources": [
     {
       "resources": [
+        "themes.js",
         "page-script.js",
         "uploader.html",
         "uploader.js",

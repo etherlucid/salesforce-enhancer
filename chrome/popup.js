@@ -15,71 +15,7 @@
     default: GIF_SPINNER
   };
 
-  const THEMES = {
-    'classic': {
-      name: 'Classic SF',
-      isDark: false,
-      accent: '#0176d3',
-      contrast: '#ffffff',
-      bg: '#ffffff'
-    },
-    'gruvbox-dark': {
-      name: 'Gruvbox Dark',
-      isDark: true,
-      accent: '#fe8019',
-      contrast: '#282828',
-      bg: '#282828'
-    },
-    'gruvbox-light': {
-      name: 'Gruvbox Light',
-      isDark: false,
-      accent: '#af3a03',
-      contrast: '#fbf1c7',
-      bg: '#fbf1c7'
-    },
-    'solarized-dark': {
-      name: 'Solarized Dark',
-      isDark: true,
-      accent: '#268bd2',
-      contrast: '#ffffff',
-      bg: '#002b36'
-    },
-    'solarized-light': {
-      name: 'Solarized Light',
-      isDark: false,
-      accent: '#2aa198',
-      contrast: '#ffffff',
-      bg: '#fdf6e3'
-    },
-    'nord': {
-      name: 'Nord',
-      isDark: true,
-      accent: '#88c0d0',
-      contrast: '#2e3440',
-      bg: '#2e3440'
-    },
-    'dracula': {
-      name: 'Dracula',
-      isDark: true,
-      accent: '#bd93f9',
-      contrast: '#282a36',
-      bg: '#282a36'
-    },
-    'one-dark': {
-      name: 'One Dark',
-      isDark: true,
-      accent: '#61afef',
-      contrast: '#21252b',
-      bg: '#21252b'
-    },
-    'custom': {
-      name: 'Custom',
-      isDark: false,
-      accent: '#8b5cf6',
-      contrast: '#ffffff',
-      bg: '#ffffff'
-    }
-  };
+  const SFEThemes = window.SFEThemes;
 
   const DEFAULT_KEYBINDS = {
     enabled: true,
@@ -115,7 +51,7 @@
   }
 
   const DEFAULT_SETTINGS = {
-    version: '1.4.3',
+    version: '1.5.0',
     modules: {
       subtabs: true,
       quickViews: true,
@@ -133,10 +69,10 @@
     inspectorMods: {
       mods: []
     },
-    theme: {
-      preset: 'classic',
-      customAccent: '#8b5cf6',
-      applyToNavigation: true
+    themes: {
+      activeThemeId: null,
+      applyToNavigation: true,
+      customThemes: []
     },
     loadingImage: {
       url: GIF_PARROT,
@@ -153,6 +89,7 @@
   const viewPlugins = document.getElementById('viewPlugins');
   const viewThemes = document.getElementById('viewThemes');
   const pluginsActiveCountPill = document.getElementById('pluginsActiveCountPill');
+  const themesActivePill = document.getElementById('themesActivePill');
   const txtSearchPlugins = document.getElementById('txtSearchPlugins');
   const btnGearSubtabs = document.getElementById('btnGearSubtabs');
   const btnGearLoading = document.getElementById('btnGearLoading');
@@ -171,14 +108,10 @@
   const installedModsList = document.getElementById('installedModsList');
   const btnImportModFile = document.getElementById('btnImportModFile');
 
-  const chkModTheming = document.getElementById('chkModTheming');
-  const themingDesc = document.getElementById('themingDesc');
-  const themingBody = document.getElementById('themingBody');
-  const themeChips = document.querySelectorAll('.theme-chip');
-  const customColorRow = document.getElementById('customColorRow');
-  const customColorPicker = document.getElementById('customColorPicker');
-  const customColorHex = document.getElementById('customColorHex');
-  const customChipDot = document.getElementById('customChipDot');
+  const txtSearchPopupThemes = document.getElementById('txtSearchPopupThemes');
+  const btnPopupNewTheme = document.getElementById('btnPopupNewTheme');
+  const btnPopupDisableTheme = document.getElementById('btnPopupDisableTheme');
+  const popupThemesList = document.getElementById('popupThemesList');
   const chkApplyNavigation = document.getElementById('chkApplyNavigation');
 
   const chkModLoading = document.getElementById('chkModLoading');
@@ -245,43 +178,19 @@
       res.modules.quickViews = loaded.modules.quickViews !== false;
       res.modules.linkInterceptor = loaded.modules.linkInterceptor !== false;
       res.modules.clipboardFix = loaded.modules.clipboardFix !== false;
-      res.modules.inspectorMods = !!(loaded.modules.inspectorMods || loaded.modules.loadingAnimation);
-      res.modules.theming = !!loaded.modules.theming;
+      res.modules.inspectorMods = !!loaded.modules.inspectorMods;
       res.modules.loadingAnimation = loaded.modules.loadingAnimation === true;
     } else {
-      // Legacy settings adapter
       res.modules.subtabs = true;
       res.modules.quickViews = true;
       res.modules.linkInterceptor = true;
       res.modules.clipboardFix = true;
       res.modules.inspectorMods = false;
-      if (loaded.applyToSalesforce === false && !loaded.isDarkMode && (!loaded.theme || loaded.theme === 'classic')) {
-        res.modules.theming = false;
-      } else if (loaded.theme && loaded.theme !== 'classic') {
-        res.modules.theming = true;
-      } else {
-        res.modules.theming = false;
-      }
-
-      if (loaded.loadingImage && loaded.loadingImage.enabled !== undefined) {
-        res.modules.loadingAnimation = !!loaded.loadingImage.enabled;
-      } else {
-        res.modules.loadingAnimation = false;
-      }
+      res.modules.loadingAnimation = !!(loaded.loadingImage && loaded.loadingImage.enabled);
     }
 
-    if (loaded.theme && typeof loaded.theme === 'object') {
-      res.theme.preset = loaded.theme.preset || 'classic';
-      res.theme.customAccent = loaded.theme.customAccent || '#8b5cf6';
-      res.theme.applyToNavigation = loaded.theme.applyToNavigation !== false;
-    } else if (loaded.theme && typeof loaded.theme === 'string') {
-      res.theme.preset = THEMES[loaded.theme] ? loaded.theme : 'custom';
-      if (loaded.accentColor) res.theme.customAccent = loaded.accentColor;
-      res.theme.applyToNavigation = loaded.applyToSalesforce !== false;
-    } else if (loaded.accentColor) {
-      res.theme.preset = 'custom';
-      res.theme.customAccent = loaded.accentColor;
-    }
+    res.themes = SFEThemes.normalizeThemesConfig(loaded);
+    res.modules.theming = Boolean(res.themes.activeThemeId);
 
     const rawImg = (loaded.loadingImage && loaded.loadingImage.url) || loaded.loadingUrl || '';
     res.loadingImage.url = normalizeLoadingUrl(rawImg);
@@ -366,37 +275,22 @@
     // 2c. Custom Imported Plugins
     renderInstalledModsList();
 
-    // 3. Theming module
-    const isThemingEnabled = !!currentSettings.modules.theming;
-    chkModTheming.checked = isThemingEnabled;
-    if (isThemingEnabled) {
-      const activeThemeDef = THEMES[currentSettings.theme.preset] || THEMES['classic'];
-      themingDesc.textContent = `Active Theme: ${activeThemeDef.name}`;
-      updateThemeColors(currentSettings.theme.preset === 'custom' ? currentSettings.theme.customAccent : activeThemeDef.accent);
-    } else {
-      themingDesc.textContent = 'Disabled. Native Salesforce theme active.';
-      updateThemeColors('#0176d3');
+    // 3. Unified Themes catalog
+    currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+    currentSettings.modules.theming = Boolean(currentSettings.themes.activeThemeId);
+    const activeTheme = SFEThemes.resolveActiveTheme(currentSettings);
+
+    if (themesActivePill) {
+      themesActivePill.style.display = activeTheme ? 'inline-block' : 'none';
     }
-
-    themeChips.forEach((chip) => {
-      const p = chip.dataset.theme;
-      if (p === currentSettings.theme.preset) {
-        chip.classList.add('active');
-      } else {
-        chip.classList.remove('active');
-      }
-    });
-
-    if (currentSettings.theme.preset === 'custom') {
-      customColorRow.style.display = 'flex';
-      customColorPicker.value = currentSettings.theme.customAccent;
-      customColorHex.value = currentSettings.theme.customAccent;
-      if (customChipDot) customChipDot.style.background = currentSettings.theme.customAccent;
-    } else {
-      customColorRow.style.display = 'none';
+    if (btnPopupDisableTheme) {
+      btnPopupDisableTheme.style.display = activeTheme ? 'inline-flex' : 'none';
     }
-
-    chkApplyNavigation.checked = currentSettings.theme.applyToNavigation !== false;
+    updateThemeColors(activeTheme ? activeTheme.accent : '#0176d3');
+    if (chkApplyNavigation) {
+      chkApplyNavigation.checked = currentSettings.themes.applyToNavigation !== false;
+    }
+    renderPopupThemesList();
 
     // 4. Built-in Loading Animation plugin
     const isLoadingEnabled = currentSettings.modules.loadingAnimation === true;
@@ -497,6 +391,10 @@
 
   // Real-time Auto-Save & Broadcast (debounced to eliminate lag during rapid clicks or drags)
   let saveDebounceTimer = null;
+  const THEME_SWITCH_MIN_MS = 220;
+  let nextThemeSaveAt = 0;
+  let pendingThemeSaveTimer = null;
+
   function saveAndApply(immediate = false) {
     if (saveDebounceTimer) {
       clearTimeout(saveDebounceTimer);
@@ -505,17 +403,26 @@
 
     const executeSave = () => {
       saveDebounceTimer = null;
+      if (pendingThemeSaveTimer !== null) {
+        clearTimeout(pendingThemeSaveTimer);
+        pendingThemeSaveTimer = null;
+      }
       const api = typeof browser !== 'undefined' ? browser : chrome;
       if (!api || !api.storage || !api.storage.local) return;
+
+      currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+      currentSettings.modules.theming = Boolean(currentSettings.themes.activeThemeId);
+      const activeTheme = SFEThemes.resolveActiveTheme(currentSettings);
 
       const payload = {
         sf_enhancer_settings: currentSettings,
         // Backward-compatibility mirror for synchronous in-page readers
         sf_appearance_settings: {
-          theme: currentSettings.theme.preset,
-          accentColor: currentSettings.theme.preset === 'custom' ? currentSettings.theme.customAccent : (THEMES[currentSettings.theme.preset]?.accent || '#0176d3'),
-          isDarkMode: !!THEMES[currentSettings.theme.preset]?.isDark,
-          applyToSalesforce: currentSettings.modules.theming && currentSettings.theme.applyToNavigation,
+          version: '1.5.0',
+          themes: currentSettings.themes,
+          accentColor: activeTheme ? activeTheme.accent : '#0176d3',
+          isDarkMode: Boolean(activeTheme && activeTheme.isDark),
+          applyToSalesforce: Boolean(activeTheme && currentSettings.themes.applyToNavigation !== false),
           modules: currentSettings.modules,
           subtabs: currentSettings.subtabs,
           hideAppName: currentSettings.hideAppName,
@@ -567,6 +474,38 @@
       saveDebounceTimer = setTimeout(executeSave, 35);
     }
   }
+
+  function flushPendingThemeSave() {
+    if (pendingThemeSaveTimer !== null) {
+      clearTimeout(pendingThemeSaveTimer);
+      pendingThemeSaveTimer = null;
+      nextThemeSaveAt = Date.now() + THEME_SWITCH_MIN_MS;
+      saveAndApply(true);
+    }
+  }
+
+  function saveThemeThrottled() {
+    const now = Date.now();
+    if (pendingThemeSaveTimer !== null) {
+      clearTimeout(pendingThemeSaveTimer);
+      pendingThemeSaveTimer = null;
+    }
+    if (now >= nextThemeSaveAt) {
+      nextThemeSaveAt = now + THEME_SWITCH_MIN_MS;
+      saveAndApply(true);
+    } else {
+      pendingThemeSaveTimer = setTimeout(() => {
+        pendingThemeSaveTimer = null;
+        nextThemeSaveAt = Date.now() + THEME_SWITCH_MIN_MS;
+        saveAndApply(true);
+      }, Math.max(16, nextThemeSaveAt - now));
+    }
+  }
+
+  window.addEventListener('pagehide', flushPendingThemeSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingThemeSave();
+  });
 
   // Event Listeners (apply immediately on change)
 
@@ -863,48 +802,130 @@
     });
   }
 
-  chkModTheming.addEventListener('change', (e) => {
-    currentSettings.modules.theming = e.target.checked;
-    updateUI();
-    saveAndApply();
-  });
+  function renderPopupThemesList() {
+    if (!popupThemesList) return;
+    currentSettings.themes = SFEThemes.normalizeThemesConfig(currentSettings);
+    const activeId = currentSettings.themes.activeThemeId;
+    const customList = currentSettings.themes.customThemes || [];
+    const unified = [...customList, ...SFEThemes.BUILTIN_THEMES];
+    const query = (txtSearchPopupThemes ? txtSearchPopupThemes.value : '').trim().toLowerCase();
 
-  themeChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const preset = chip.dataset.theme;
-      if (!preset) return;
-      currentSettings.theme.preset = preset;
-      currentSettings.modules.theming = true;
-      chkModTheming.checked = true;
-      updateUI();
-      saveAndApply();
+    const visible = unified.filter((t) => {
+      if (!query) return true;
+      const hay = `${t.name} ${t.id} ${t.mode} ${t.description || ''}`.toLowerCase();
+      return hay.includes(query);
     });
-  });
 
-  customColorPicker.addEventListener('input', (e) => {
-    currentSettings.theme.customAccent = e.target.value;
-    customColorHex.value = e.target.value;
-    if (customChipDot) customChipDot.style.background = e.target.value;
-    updateThemeColors(e.target.value);
-    saveAndApply();
-  });
-
-  customColorHex.addEventListener('change', (e) => {
-    let val = e.target.value.trim();
-    if (!val.startsWith('#')) val = '#' + val;
-    if (/^#[0-9a-fA-F]{6}$/.test(val)) {
-      currentSettings.theme.customAccent = val;
-      customColorPicker.value = val;
-      if (customChipDot) customChipDot.style.background = val;
-      updateThemeColors(val);
-      saveAndApply();
+    if (!visible.length) {
+      popupThemesList.innerHTML =
+        '<div class="mod-empty">No themes match your search. Click "+ New Theme" to create one.</div>';
+      return;
     }
-  });
 
-  chkApplyNavigation.addEventListener('change', (e) => {
-    currentSettings.theme.applyToNavigation = e.target.checked;
-    saveAndApply();
-  });
+    popupThemesList.innerHTML = visible
+      .map((theme) => {
+        const enriched = SFEThemes.enrichThemeTokens(theme);
+        const isActive = theme.id === activeId;
+        const isBuiltin = !!theme.builtin;
+        const modeLabel = theme.mode === 'dark' ? 'Dark' : theme.mode === 'light' ? 'Light' : 'Accent';
+
+        return `
+          <div class="module-card popup-theme-card ${isActive ? 'is-active-theme' : ''}" data-theme-id="${escapePopupHtml(theme.id)}">
+            <div class="module-header">
+              <div style="min-width:0;">
+                <div class="module-title-group">
+                  <span class="popup-palette-dots" title="${escapePopupHtml(theme.name)}">
+                    <span style="background:${escapePopupHtml(enriched.bg)};"></span>
+                    <span style="background:${escapePopupHtml(enriched.surface)};"></span>
+                    <span style="background:${escapePopupHtml(enriched.accent)};"></span>
+                    <span style="background:${escapePopupHtml(enriched.link)};"></span>
+                  </span>
+                  <span class="module-title">${escapePopupHtml(theme.name)}</span>
+                  <span class="mod-item-tag">${isBuiltin ? 'Built-in' : 'Custom'}</span>
+                  <span class="mod-item-tag">${modeLabel}</span>
+                </div>
+                ${theme.description ? `<div class="module-desc">${escapePopupHtml(theme.description)}</div>` : ''}
+              </div>
+              <div class="module-controls">
+                ${
+                  !isBuiltin
+                    ? `
+                      <button type="button" class="plugin-gear-btn popup-theme-edit" data-theme-id="${escapePopupHtml(theme.id)}" title="Edit in Theme Studio">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                      </button>
+                      <button type="button" class="plugin-gear-btn danger popup-theme-remove" data-theme-id="${escapePopupHtml(theme.id)}" title="Delete Custom Theme">✕</button>
+                    `
+                    : ''
+                }
+                <label class="switch" title="${isActive ? 'Disable theme (Native Salesforce)' : 'Activate theme'}">
+                  <input type="checkbox" class="popup-theme-toggle" data-theme-id="${escapePopupHtml(theme.id)}" ${isActive ? 'checked' : ''}>
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    popupThemesList.querySelectorAll('.popup-theme-toggle').forEach((chk) => {
+      chk.addEventListener('change', (e) => {
+        const themeId = chk.dataset.themeId;
+        currentSettings.themes.activeThemeId = e.target.checked ? themeId : null;
+        currentSettings.modules.theming = Boolean(currentSettings.themes.activeThemeId);
+        updateUI();
+        saveThemeThrottled();
+      });
+    });
+
+    popupThemesList.querySelectorAll('.popup-theme-edit').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const themeId = btn.dataset.themeId || '';
+        openExtensionTab(`page=themes${themeId ? `&editTheme=${encodeURIComponent(themeId)}` : ''}`);
+      });
+    });
+
+    popupThemesList.querySelectorAll('.popup-theme-remove').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const themeId = btn.dataset.themeId;
+        currentSettings.themes.customThemes = (currentSettings.themes.customThemes || []).filter((t) => t.id !== themeId);
+        if (currentSettings.themes.activeThemeId === themeId) {
+          currentSettings.themes.activeThemeId = null;
+          currentSettings.modules.theming = false;
+        }
+        updateUI();
+        saveAndApply(true);
+      });
+    });
+  }
+
+  if (txtSearchPopupThemes) {
+    txtSearchPopupThemes.addEventListener('input', renderPopupThemesList);
+  }
+
+  if (btnPopupNewTheme) {
+    btnPopupNewTheme.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openExtensionTab('page=themes&studio=new');
+    });
+  }
+
+  if (btnPopupDisableTheme) {
+    btnPopupDisableTheme.addEventListener('click', () => {
+      currentSettings.themes.activeThemeId = null;
+      currentSettings.modules.theming = false;
+      updateUI();
+      saveThemeThrottled();
+    });
+  }
+
+  if (chkApplyNavigation) {
+    chkApplyNavigation.addEventListener('change', (e) => {
+      currentSettings.themes.applyToNavigation = e.target.checked;
+      saveThemeThrottled();
+    });
+  }
 
   chkModLoading.addEventListener('change', (e) => {
     currentSettings.modules.loadingAnimation = e.target.checked;
