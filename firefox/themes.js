@@ -822,10 +822,18 @@
         --lwc-colorTextButtonBrandHover: var(--sfe-accent-contrast) !important;
         --lwc-colorTextLink: var(--sfe-link) !important;
         --lwc-colorTextLinkHover: var(--sfe-accent) !important;
+        --lwc-colorTextLinkActive: var(--sfe-accent) !important;
+        --lwc-colorTextLinkFocus: var(--sfe-accent) !important;
+        --lwc-colorTextLinkPrimary: var(--sfe-link) !important;
+        --lwc-colorTextLinkPrimaryHover: var(--sfe-accent) !important;
         --lwc-brandAccessible: var(--sfe-link) !important;
         --lwc-brandAccessibleActive: var(--sfe-accent) !important;
         --lwc-brandPrimary: var(--sfe-accent) !important;
         --lwc-brandTextLink: var(--sfe-link) !important;
+        --slds-g-link-color: var(--sfe-link) !important;
+        --slds-g-link-color-hover: var(--sfe-accent) !important;
+        --slds-g-link-color-focus: var(--sfe-accent) !important;
+        --slds-g-link-color-active: var(--sfe-accent) !important;
 
         /* SLDS Component Styling Hooks */
         --slds-c-card-color-background: var(--sfe-surface) !important;
@@ -958,6 +966,29 @@
         border-color: var(--sfe-border) !important;
       }
 
+      .slds-popover_tooltip,
+      .slds-popover--tooltip,
+      lightning-primitive-bubble .slds-popover,
+      lightning-primitive-bubble .slds-popover_tooltip,
+      [role="tooltip"] .slds-popover,
+      [role="tooltip"] .slds-popover_tooltip {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border: 1px solid var(--sfe-border) !important;
+      }
+      .slds-popover_tooltip .slds-popover__body,
+      .slds-popover--tooltip .slds-popover__body,
+      lightning-primitive-bubble .slds-popover__body,
+      [role="tooltip"] .slds-popover__body {
+        color: var(--sfe-text) !important;
+      }
+      .slds-popover_tooltip::before,
+      .slds-popover_tooltip::after,
+      .slds-popover--tooltip::before,
+      .slds-popover--tooltip::after {
+        background-color: var(--sfe-surface-alt) !important;
+      }
+
       .slds-modal__header,
       .slds-modal__footer,
       .slds-section__title,
@@ -1032,6 +1063,108 @@
       /* Links */
       a:not(.slds-button):not(.tabHeader):not(.slds-context-bar__label-action) {
         color: var(--sfe-link);
+      }
+
+      /* Chatter & Case Feed User Names, Email Senders, Links, Preambles & Timestamps */
+      .cuf-feedElement,
+      .forceChatterFeedInner,
+      .cuf-feedItem,
+      .cuf-feedItemHeader,
+      .cuf-preamble,
+      .cuf-preamble .uiOutputText,
+      .preamble_left,
+      .preamble_right,
+      .cuf-additionalActorLink,
+      .cuf-actorName,
+      .cuf-commentHeader,
+      .cuf-comment,
+      .cuf-body,
+      .forceChatterFeedBodyText,
+      .cuf-emailMessage,
+      .emailMessage,
+      .emailHeader,
+      .emailDetail,
+      .emailSender,
+      .fromName,
+      .senderName,
+      .slds-feed,
+      .slds-post__header,
+      .slds-post__content,
+      .slds-comment__content,
+      .cuf-feedElement :is(.cuf-feedItemHeader, .cuf-preamble, .preamble_left, .preamble_right, .cuf-additionalActorLink, .cuf-actorName, .cuf-emailMessage, .emailMessage, .emailHeader, .emailDetail, .emailSender, .fromName, .senderName, .slds-post__header, .slds-text-link_reset, .slds-text-heading_small, [class*="emailMessage" i], [class*="emailHeader" i], [class*="emailSender" i], [class*="senderName" i], [class*="fromName" i]),
+      .forceChatterFeedInner :is(.cuf-feedItemHeader, .cuf-preamble, .preamble_left, .preamble_right, .cuf-additionalActorLink, .cuf-actorName, .cuf-emailMessage, .emailMessage, .emailHeader, .emailDetail, .emailSender, .fromName, .senderName, .slds-post__header, .slds-text-link_reset, .slds-text-heading_small, [class*="emailMessage" i], [class*="emailHeader" i], [class*="emailSender" i], [class*="senderName" i], [class*="fromName" i]) {
+        color: var(--sfe-text) !important;
+      }
+      .cuf-feedElement :is(.cuf-feedItemHeader, .cuf-preamble, .preamble_left, .preamble_right, .cuf-additionalActorLink, .cuf-actorName, .cuf-emailMessage, .emailMessage, .emailHeader, .emailSender, .fromName, .senderName, .slds-post__header, [class*="emailHeader" i], [class*="emailSender" i], [class*="senderName" i], [class*="fromName" i]) :is(span, b, strong, p, h1, h2, h3, h4, .uiOutputText, lightning-formatted-text):not(.cuf-entityAdditionalLabel),
+      .forceChatterFeedInner :is(.cuf-feedItemHeader, .cuf-preamble, .preamble_left, .preamble_right, .cuf-additionalActorLink, .cuf-actorName, .cuf-emailMessage, .emailMessage, .emailHeader, .emailSender, .fromName, .senderName, .slds-post__header, [class*="emailHeader" i], [class*="emailSender" i], [class*="senderName" i], [class*="fromName" i]) :is(span, b, strong, p, h1, h2, h3, h4, .uiOutputText, lightning-formatted-text):not(.cuf-entityAdditionalLabel) {
+        color: inherit !important;
+      }
+      /* Feed body & comment content links stay accent/link colored */
+      .cuf-body a:not(.slds-button),
+      .forceChatterFeedBodyText a:not(.slds-button),
+      .slds-post__content a:not(.slds-button),
+      .slds-comment__content a:not(.slds-button),
+      .slds-timeline a:not(.slds-button),
+      lightning-formatted-email,
+      lightning-formatted-email a {
+        color: var(--sfe-link) !important;
+      }
+      /* Feed actor/user names and email sender names match each other in primary text color (like native SF) */
+      .cuf-feedItemHeader a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp),
+      .cuf-preamble a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp),
+      .cuf-actorName a:not(.slds-button),
+      .cuf-commentHeader a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp),
+      .cuf-feedElement a.cuf-entityLink:not(.compactTimeStamp):not(.cuf-timestamp),
+      .forceChatterFeedInner a.cuf-entityLink:not(.compactTimeStamp):not(.cuf-timestamp),
+      .cuf-feedElement a.slds-text-link_reset,
+      .forceChatterFeedInner a.slds-text-link_reset,
+      .cuf-feedElement button.slds-button_reset,
+      .forceChatterFeedInner button.slds-button_reset,
+      .slds-post__header a:not(.slds-button),
+      .slds-post__header button.slds-button_reset {
+        color: var(--sfe-text) !important;
+      }
+      .cuf-feedItemHeader a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp) :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .cuf-preamble a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp) :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .cuf-actorName a:not(.slds-button) :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .cuf-commentHeader a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp) :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .cuf-feedElement a.cuf-entityLink:not(.compactTimeStamp):not(.cuf-timestamp) :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .forceChatterFeedInner a.cuf-entityLink:not(.compactTimeStamp):not(.cuf-timestamp) :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .cuf-feedElement button.slds-button_reset :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .forceChatterFeedInner button.slds-button_reset :is(span, .uiOutputText, b, strong):not(.cuf-entityAdditionalLabel),
+      .slds-post__header a:not(.slds-button) :is(span, b, strong):not(.cuf-entityAdditionalLabel),
+      .slds-post__header button.slds-button_reset :is(span, b, strong):not(.cuf-entityAdditionalLabel) {
+        color: inherit !important;
+      }
+      .cuf-feedItemHeader a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp):hover,
+      .cuf-preamble a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp):hover,
+      .cuf-actorName a:not(.slds-button):hover,
+      .cuf-commentHeader a:not(.slds-button):not(.cuf-timestamp):not(.compactTimeStamp):hover,
+      .cuf-feedElement a.cuf-entityLink:not(.compactTimeStamp):not(.cuf-timestamp):hover,
+      .forceChatterFeedInner a.cuf-entityLink:not(.compactTimeStamp):not(.cuf-timestamp):hover,
+      .cuf-feedElement button.slds-button_reset:hover,
+      .forceChatterFeedInner button.slds-button_reset:hover,
+      .slds-post__header a:not(.slds-button):hover,
+      .slds-post__header button.slds-button_reset:hover {
+        color: var(--sfe-link) !important;
+      }
+      .cuf-entityAdditionalLabel,
+      .cuf-feedElement .cuf-entityAdditionalLabel,
+      .forceChatterFeedInner .cuf-entityAdditionalLabel,
+      .cuf-entityLink .cuf-entityAdditionalLabel,
+      .cuf-preamble .cuf-entityAdditionalLabel,
+      .cuf-feedElement a.cuf-entityLink .cuf-entityAdditionalLabel {
+        color: var(--sfe-accent) !important;
+      }
+      .cuf-timestamp,
+      .cuf-timestamp a,
+      .compactTimeStamp,
+      a.compactTimeStamp,
+      a.compactTimeStamp .uiOutputText,
+      .cuf-feedElement time,
+      .slds-post__header time,
+      .slds-comment__content time {
+        color: var(--sfe-text-muted) !important;
       }
 
       /* Code Blocks & Preformatted Text */
@@ -1171,6 +1304,27 @@
         border-color: var(--sfe-border) !important;
       }
 
+      .slds-popover_tooltip,
+      .slds-popover--tooltip,
+      :host(lightning-primitive-bubble) .slds-popover,
+      :host([role="tooltip"]) .slds-popover {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border: 1px solid var(--sfe-border) !important;
+      }
+      .slds-popover_tooltip .slds-popover__body,
+      .slds-popover--tooltip .slds-popover__body,
+      :host(lightning-primitive-bubble) .slds-popover__body,
+      :host([role="tooltip"]) .slds-popover__body {
+        color: var(--sfe-text) !important;
+      }
+      .slds-popover_tooltip::before,
+      .slds-popover_tooltip::after,
+      .slds-popover--tooltip::before,
+      .slds-popover--tooltip::after {
+        background-color: var(--sfe-surface-alt) !important;
+      }
+
       .slds-section__title,
       .slds-section__title-action,
       .test-id__section-header-container,
@@ -1247,6 +1401,47 @@
 
       a:not(.slds-button):not(.tabHeader):not([role="tab"]) {
         color: var(--sfe-link);
+      }
+      .slds-feed,
+      .slds-post__header,
+      .slds-comment,
+      .emailMessage,
+      .emailHeader,
+      .emailSender,
+      .fromName,
+      .senderName,
+      .slds-text-link_reset,
+      [class*="emailHeader" i],
+      [class*="emailSender" i],
+      [class*="senderName" i],
+      [class*="fromName" i] {
+        color: var(--sfe-text) !important;
+      }
+      :is(.slds-post__header, .emailHeader, .emailSender, .fromName, .senderName, [class*="emailHeader" i], [class*="emailSender" i], [class*="senderName" i], [class*="fromName" i]) :is(span, b, strong, p, h1, h2, h3, h4) {
+        color: inherit !important;
+      }
+      .slds-post__header a:not(.slds-button),
+      .slds-post__header a.slds-text-link_reset,
+      .slds-post__header button.slds-button_reset {
+        color: var(--sfe-text) !important;
+      }
+      .slds-post__header a:not(.slds-button):hover,
+      .slds-post__header button.slds-button_reset:hover {
+        color: var(--sfe-link) !important;
+      }
+      .slds-post__content a:not(.slds-button),
+      .slds-comment__content a:not(.slds-button),
+      .slds-timeline a:not(.slds-button),
+      lightning-formatted-email,
+      lightning-formatted-email a {
+        color: var(--sfe-link) !important;
+      }
+      .slds-post__header a:not(.slds-button) :is(span, b, strong),
+      .slds-post__header button.slds-button_reset :is(span, b, strong),
+      .slds-post__content a:not(.slds-button) :is(span, b, strong),
+      .slds-comment__content a:not(.slds-button) :is(span, b, strong),
+      .slds-timeline a:not(.slds-button) :is(span, b, strong) {
+        color: inherit !important;
       }
 
       .data-match,
