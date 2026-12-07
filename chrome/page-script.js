@@ -1252,14 +1252,25 @@
         .slds-card__header-title,
         .forceOutputRichText,
         .uiOutputRichText,
+        .outputRichText,
+        knowledgeui-output-rich-text,
         .slds-rich-text-editor__output {
           color: var(--sfe-text) !important;
         }
-        .forceOutputRichText :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
-        .uiOutputRichText :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
-        .slds-rich-text-editor__output :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6) {
+        .forceOutputRichText :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        .uiOutputRichText :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        .outputRichText :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        knowledgeui-output-rich-text :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        .slds-rich-text-editor__output :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6) {
           color: inherit !important;
           background-color: transparent !important;
+        }
+        :is(.forceOutputRichText, .uiOutputRichText, .outputRichText, knowledgeui-output-rich-text, .slds-rich-text-editor__output) div[style*="background-color"] {
+          background-color: var(--sfe-surface-alt) !important;
+          color: var(--sfe-text) !important;
+        }
+        :is(.forceOutputRichText, .uiOutputRichText, .outputRichText, knowledgeui-output-rich-text, .slds-rich-text-editor__output) a:not(.slds-button) {
+          color: var(--sfe-link) !important;
         }
 
         /* Preserve dark readable text inside custom Aura/LWC light inline-styled warning callouts (e.g. #FFFFCD) without universal * walks */
@@ -1523,12 +1534,24 @@
         .fieldComponent,
         .slds-page-header__title,
         .slds-card__header-title,
-        [part="formatted-rich-text"] {
+        [part="formatted-rich-text"],
+        .outputRichText,
+        .slds-rich-text-editor__output,
+        :host(knowledgeui-output-rich-text) {
           color: var(--sfe-text) !important;
         }
-        [part="formatted-rich-text"] :is(p, span, div, li, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6) {
+        [part="formatted-rich-text"] :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        .outputRichText :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6),
+        .slds-rich-text-editor__output :is(p, span, div, ul, ol, li, dl, dt, dd, blockquote, td, th, strong, b, em, i, h1, h2, h3, h4, h5, h6) {
           color: inherit !important;
           background-color: transparent !important;
+        }
+        :is([part="formatted-rich-text"], .outputRichText, .slds-rich-text-editor__output) div[style*="background-color"] {
+          background-color: var(--sfe-surface-alt) !important;
+          color: var(--sfe-text) !important;
+        }
+        :is([part="formatted-rich-text"], .outputRichText, .slds-rich-text-editor__output) a:not(.slds-button) {
+          color: var(--sfe-link) !important;
         }
       `;
     }
