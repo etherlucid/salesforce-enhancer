@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Salesforce Enhancer
 // @namespace    https://etherlucid.local/
-// @version      1.5.1
+// @version      1.5.2
 // @description  Salesforce productivity: subtabs & tab drag-and-drop, Quick Views list bookmarking, declarative Inspector Mods, unified themes, and custom animations.
 // @match        https://*.lightning.force.com/*
 // @match        https://*.salesforce.com/*
@@ -74,10 +74,44 @@
 
   function getRelativeLuminance(hex) {
     const { r, g, b } = hexToRgb(hex);
+    return getRgbLuminance(r, g, b);
+  }
+
+  function getRgbLuminance(r, g, b) {
     const lin = [r / 255, g / 255, b / 255].map((v) =>
       v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
     );
     return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  }
+
+  function getRgbContrastRatio(fg, bg) {
+    const l1 = getRgbLuminance(fg.r, fg.g, fg.b);
+    const l2 = getRgbLuminance(bg.r, bg.g, bg.b);
+    const lighter = Math.max(l1, l2);
+    const darker = Math.min(l1, l2);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  function parseCssColorToRgb(str) {
+    if (!str || typeof str !== 'string') return null;
+    const s = str.trim().toLowerCase();
+    if (!s || s === 'transparent' || s === 'none' || s === 'inherit' || s === 'initial') return null;
+    if (HEX_RE.test(s)) {
+      const rgb = hexToRgb(s);
+      return { r: rgb.r, g: rgb.g, b: rgb.b, a: 1 };
+    }
+    const m = s.match(/^rgba?\(\s*([0-9.]+)[,\s]+([0-9.]+)[,\s]+([0-9.]+)(?:[,\s/]+([0-9.]+%?))?\s*\)$/);
+    if (!m) return null;
+    let a = 1;
+    if (m[4] !== undefined) {
+      a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+    }
+    return {
+      r: Math.max(0, Math.min(255, Math.round(parseFloat(m[1])))),
+      g: Math.max(0, Math.min(255, Math.round(parseFloat(m[2])))),
+      b: Math.max(0, Math.min(255, Math.round(parseFloat(m[3])))),
+      a: Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1
+    };
   }
 
   function getContrastColor(hex) {
@@ -85,11 +119,7 @@
   }
 
   function getContrastRatio(hexA, hexB) {
-    const l1 = getRelativeLuminance(hexA);
-    const l2 = getRelativeLuminance(hexB);
-    const lighter = Math.max(l1, l2);
-    const darker = Math.min(l1, l2);
-    return (lighter + 0.05) / (darker + 0.05);
+    return getRgbContrastRatio(hexToRgb(hexA), hexToRgb(hexB));
   }
 
   /**
@@ -769,6 +799,19 @@
         --slds-g-color-neutral-base-20: var(--sfe-text) !important;
         --slds-g-color-neutral-base-15: var(--sfe-text) !important;
         --slds-g-color-neutral-base-10: var(--sfe-text) !important;
+        --slds-g-color-neutral-100: var(--sfe-surface) !important;
+        --slds-g-color-neutral-95: var(--sfe-bg) !important;
+        --slds-g-color-neutral-90: var(--sfe-surface-alt) !important;
+        --slds-g-color-neutral-80: var(--sfe-border) !important;
+        --slds-g-color-neutral-70: var(--sfe-border) !important;
+        --slds-g-color-neutral-60: var(--sfe-text-muted) !important;
+        --slds-g-color-neutral-50: var(--sfe-text-muted) !important;
+        --slds-g-color-neutral-40: var(--sfe-text-muted) !important;
+        --slds-g-color-neutral-30: var(--sfe-text) !important;
+        --slds-g-color-neutral-25: var(--sfe-text) !important;
+        --slds-g-color-neutral-20: var(--sfe-text) !important;
+        --slds-g-color-neutral-15: var(--sfe-text) !important;
+        --slds-g-color-neutral-10: var(--sfe-text) !important;
         --slds-g-color-surface-1: var(--sfe-surface) !important;
         --slds-g-color-surface-2: var(--sfe-surface-alt) !important;
         --slds-g-color-surface-3: var(--sfe-bg) !important;
@@ -783,9 +826,13 @@
         --slds-g-color-surface-container-highest: var(--sfe-surface-alt) !important;
         --slds-g-color-surface-base: var(--sfe-surface) !important;
         --slds-g-color-surface-base-alt: var(--sfe-surface-alt) !important;
+        --slds-g-color-on-surface: var(--sfe-text) !important;
         --slds-g-color-on-surface-1: var(--sfe-text) !important;
         --slds-g-color-on-surface-2: var(--sfe-text) !important;
         --slds-g-color-on-surface-3: var(--sfe-text-muted) !important;
+        --slds-g-color-disabled-1: var(--sfe-surface-alt) !important;
+        --slds-g-color-disabled-2: var(--sfe-border) !important;
+        --slds-g-color-on-disabled-1: var(--sfe-text-muted) !important;
         --slds-g-color-border-1: var(--sfe-border) !important;
         --slds-g-color-border-2: var(--sfe-border) !important;
         --slds-g-color-border-base-1: var(--sfe-border) !important;
@@ -836,6 +883,17 @@
         --lwc-colorTextWeak: var(--sfe-text-muted) !important;
         --lwc-colorTextPlaceholder: var(--sfe-text-muted) !important;
         --lwc-colorTextIconDefault: var(--sfe-text-muted) !important;
+        --lwc-colorTextIconDefaultHover: var(--sfe-text) !important;
+        --lwc-colorTextIconDefaultActive: var(--sfe-accent-contrast) !important;
+        --lwc-colorTextIconUtility: var(--sfe-text) !important;
+        --lwc-colorTextIconInverse: #ffffff !important;
+        --lwc-colorTextActionLabel: var(--sfe-text) !important;
+        --lwc-colorTextActionLabelActive: var(--sfe-text) !important;
+        --lwc-colorTextTabLabel: var(--sfe-text-muted) !important;
+        --lwc-colorTextTabLabelSelected: var(--sfe-text) !important;
+        --lwc-colorTextPill: var(--sfe-text) !important;
+        --lwc-colorTextModal: var(--sfe-text) !important;
+        --lwc-colorTextCustomer: var(--sfe-accent) !important;
         --lwc-colorTextButtonDefault: var(--sfe-text) !important;
         --lwc-colorTextButtonDefaultHover: var(--sfe-text) !important;
         --lwc-colorTextButtonBrand: var(--sfe-accent-contrast) !important;
@@ -890,6 +948,12 @@
         --slds-c-popover-color-background: var(--sfe-surface) !important;
         --slds-c-combobox-color-background: var(--sfe-input-bg) !important;
         --slds-c-listbox-color-background: var(--sfe-surface) !important;
+        --slds-c-icon-color-foreground-default: var(--sfe-text) !important;
+        --slds-c-button-color-background: var(--sfe-surface) !important;
+        --slds-c-button-text-color: var(--sfe-text) !important;
+        --slds-c-button-color-border: var(--sfe-border) !important;
+        --slds-c-button-stateful-color-background-selected: var(--sfe-accent) !important;
+        --slds-c-button-stateful-text-color-selected: var(--sfe-accent-contrast) !important;
       }
 
       /* App Canvas, Global Header, Navigation & Console Tab Strips */
@@ -902,6 +966,10 @@
       .workspaceManager,
       .navexWorkspaceManager,
       .slds-template__container,
+      .slds-template_default,
+      .oneCenterStage,
+      .oneAlohaPage,
+      .forceAlohaPage,
       .slds-brand-band,
       .slds-brand-band::before,
       .slds-brand-band::after {
@@ -1052,32 +1120,207 @@
       }
       .slds-button_neutral,
       .slds-button--neutral,
+      .slds-button_outline-brand,
       .slds-button_icon-border,
       .slds-button--icon-border,
       .slds-button_icon-border-filled,
       .slds-button--icon-border-filled,
+      .slds-button_icon-border-inverse,
       .slds-button_icon-more,
       lightning-button button.slds-button_neutral,
-      lightning-button-menu button.slds-button,
-      runtime_platform_actions-action-renderer button.slds-button {
+      lightning-button-icon button.slds-button_icon-border,
+      lightning-button-icon button.slds-button_icon-border-filled,
+      lightning-button-menu button.slds-button_icon-border,
+      lightning-button-menu button.slds-button_icon-border-filled,
+      runtime_platform_actions-action-renderer button.slds-button_neutral,
+      .ql-toolbar button.slds-button {
         background-color: var(--sfe-surface) !important;
         color: var(--sfe-text) !important;
         border-color: var(--sfe-border) !important;
       }
       .slds-button_neutral:hover,
       .slds-button--neutral:hover,
+      .slds-button_outline-brand:hover,
       .slds-button_icon-border:hover,
       .slds-button_icon-border-filled:hover,
       lightning-button button.slds-button_neutral:hover,
-      lightning-button-menu button.slds-button:hover {
+      lightning-button-icon button.slds-button_icon-border:hover,
+      lightning-button-icon button.slds-button_icon-border-filled:hover,
+      lightning-button-menu button.slds-button_icon-border:hover,
+      lightning-button-menu button.slds-button_icon-border-filled:hover,
+      .ql-toolbar button.slds-button:hover {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text) !important;
+      }
+      .slds-button_icon-container,
+      .slds-button--icon-container,
+      .slds-button_icon-bare,
+      .slds-button--icon-bare,
+      li.tabItem button.slds-button,
+      li.slds-sub-tabs__item button.slds-button {
+        background-color: transparent !important;
+        border-color: transparent !important;
+        color: var(--sfe-text-muted) !important;
+      }
+      .slds-button_icon-container:hover,
+      .slds-button--icon-container:hover,
+      .slds-button_icon-bare:hover,
+      .slds-button--icon-bare:hover,
+      li.tabItem button.slds-button:hover,
+      li.slds-sub-tabs__item button.slds-button:hover {
+        background-color: var(--sfe-hover-bg) !important;
+        color: var(--sfe-text) !important;
+      }
+      .slds-button.slds-is-selected,
+      .slds-button_icon-border.slds-is-selected,
+      .slds-button--icon-border.slds-is-selected,
+      .slds-button_icon-border-filled.slds-is-selected,
+      .slds-button--icon-border-filled.slds-is-selected,
+      .ql-toolbar button.ql-active,
+      .ql-toolbar button.slds-is-selected,
+      .ql-toolbar button[aria-pressed="true"],
+      button.slds-button[aria-pressed="true"]:not(.slds-button_brand) {
+        background-color: var(--sfe-accent) !important;
+        color: var(--sfe-accent-contrast) !important;
+        border-color: var(--sfe-accent) !important;
+      }
+      .slds-button.slds-is-selected svg,
+      .slds-button.slds-is-selected svg.slds-button__icon,
+      .ql-toolbar button.ql-active svg,
+      .ql-toolbar button.slds-is-selected svg,
+      .ql-toolbar button[aria-pressed="true"] svg,
+      button.slds-button[aria-pressed="true"]:not(.slds-button_brand) svg {
+        fill: var(--sfe-accent-contrast) !important;
+        color: var(--sfe-accent-contrast) !important;
+      }
+      .slds-button.slds-is-selected .ql-stroke,
+      .ql-toolbar button.ql-active .ql-stroke {
+        stroke: var(--sfe-accent-contrast) !important;
+      }
+      .slds-button.slds-is-selected .ql-fill,
+      .ql-toolbar button.ql-active .ql-fill {
+        fill: var(--sfe-accent-contrast) !important;
       }
       .slds-button_brand,
       .slds-button--brand {
         background-color: var(--sfe-accent) !important;
         color: var(--sfe-accent-contrast) !important;
         border-color: var(--sfe-accent) !important;
+      }
+      button.slds-button:not(.sf-native-bookmark-btn) svg.slds-button__icon,
+      .slds-button:not(.sf-native-bookmark-btn) svg.slds-button__icon,
+      .ql-toolbar button svg,
+      lightning-button-icon svg.slds-button__icon,
+      .slds-icon-text-default {
+        fill: currentColor !important;
+      }
+
+      /* Colored Salesforce entity icons (standard:*, custom:*, action:*) always use crisp white glyphs
+         instead of falling back to --slds-g-color-neutral-base-100 (which maps to dark --sfe-surface) */
+      lightning-icon[icon-name^="standard:"],
+      lightning-icon[icon-name^="custom:"],
+      lightning-icon[icon-name^="action:"],
+      [class*="slds-icon-standard-"],
+      [class*="slds-icon-custom-"],
+      [class*="slds-icon-action-"] {
+        --slds-c-icon-color-foreground: #ffffff !important;
+        --sds-c-icon-color-foreground: #ffffff !important;
+        --lwc-colorTextIconInverse: #ffffff !important;
+      }
+
+      /* Quill Rich Text Editor & SLDS Rich Text Toolbar/Canvas */
+      .slds-rich-text-editor,
+      .slds-rich-text-editor__toolbar,
+      .ql-toolbar,
+      .ql-toolbar.ql-snow {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .ql-container,
+      .ql-editor,
+      .slds-rich-text-editor__textarea {
+        background-color: var(--sfe-input-bg) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .ql-editor.ql-blank::before {
+        color: var(--sfe-text-muted) !important;
+      }
+      .ql-snow .ql-picker,
+      .ql-snow .ql-picker-label {
+        color: var(--sfe-text) !important;
+      }
+      .ql-snow .ql-picker-options {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .ql-snow .ql-stroke {
+        stroke: currentColor !important;
+      }
+      .ql-snow .ql-fill {
+        fill: currentColor !important;
+      }
+
+      /* Reports, Analytics, ARIA Grids & Classic-in-Lightning Containers */
+      .reportOutput,
+      .reportsReportBuilder,
+      .reportsReportPage,
+      .reports-container,
+      .reportToolbar,
+      .report-table-widget,
+      .report-table-widget-container,
+      .report-header,
+      .report-chart-widget,
+      [class*="report-chart" i],
+      [class*="widget-container" i],
+      .data-grid,
+      .data-grid-table,
+      .data-grid-table-row,
+      .data-grid-table-cell,
+      [role="grid"],
+      [role="treegrid"],
+      [role="row"],
+      [role="gridcell"],
+      [role="rowheader"],
+      .wave-dashboard,
+      .eclair-component,
+      .analytics-container,
+      .lightning-report,
+      .bPageBlock,
+      .pbBody,
+      .list,
+      .dataRow,
+      .dataCell,
+      .forcePageBlockSectionView,
+      .forcePageBlockItem,
+      .uiBlock,
+      .slds-text-color_default {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .data-grid-header-cell,
+      [role="columnheader"],
+      .headerRow th,
+      .pbHeader,
+      .pbTitle,
+      .totalRow,
+      .totalRow td,
+      .grandTotal,
+      .subTotal,
+      .breakRow,
+      .summaryRow {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      :is(.data-grid-table-cell, .data-grid-header-cell, [role="gridcell"], [role="rowheader"], [role="columnheader"], .reportOutput, .dataRow, .totalRow, .grandTotal, .subTotal) :is(div, span, p, label, strong, b, td, th) {
+        color: inherit !important;
+      }
+      :is(.data-grid-table-cell, .data-grid-header-cell, [role="gridcell"], [role="rowheader"], [role="columnheader"], .reportOutput, .dataRow, .totalRow) a:not(.slds-button) {
+        color: var(--sfe-link) !important;
       }
 
       /* Links */
@@ -1273,17 +1516,60 @@
           color: var(--sfe-link) !important;
         }
 
-        /* Preserve dark readable text inside custom Aura/LWC light inline-styled warning callouts (e.g. #FFFFCD) without universal * walks */
-        div[style*="background-color: #ffff" i],
-        div[style*="background-color:#ffff" i],
-        div[style*="background-color: rgb(255, 255" i] {
+        /* Inline hardcoded black/dark text overrides across legacy SF components & reports */
+        [style*="color: #181818" i],
+        [style*="color:#181818" i],
+        [style*="color: #080707" i],
+        [style*="color:#080707" i],
+        [style*="color: #000" i],
+        [style*="color:#000" i],
+        [style*="color: black" i],
+        [style*="color: rgb(0, 0, 0)" i],
+        [style*="color: rgb(24, 24, 24)" i],
+        [style*="color: rgb(22, 50, 92)" i],
+        [style*="color: #16325c" i],
+        [style*="color: #3e3e3c" i] {
+          color: var(--sfe-text) !important;
+        }
+
+        /* Dark-mode readability for Salesforce Analytics/Report rasterized <canvas> charts */
+        .salesforce-chart canvas,
+        .chart-widget-container canvas,
+        .wave-chart-rendered canvas {
+          filter: invert(0.88) hue-rotate(180deg) !important;
+        }
+        .grid-layout,
+        .chart-widget-container,
+        .metrics-widget,
+        .settings-footer-widget {
+          background-color: var(--sfe-surface) !important;
+          color: var(--sfe-text) !important;
+        }
+
+        /* Preserve dark readable text inside yellow inline-styled warning callouts (e.g. #FFFFCD), never matching white #FFFFFF / rgb(255, 255, 255) and never redefining --sfe-text */
+        div[style*="background-color: #ffffc" i],
+        div[style*="background-color:#ffffc" i],
+        div[style*="background-color: #ffffd" i],
+        div[style*="background-color:#ffffd" i],
+        div[style*="background-color: #ffffe" i],
+        div[style*="background-color:#ffffe" i],
+        div[style*="background-color: rgb(255, 255, 19" i],
+        div[style*="background-color: rgb(255, 255, 20" i],
+        div[style*="background-color: rgb(255, 255, 21" i],
+        div[style*="background-color: rgb(255, 255, 22" i] {
           color: #181818 !important;
-          --sfe-text: #181818 !important;
           --lwc-colorTextDefault: #181818 !important;
         }
-        div[style*="background-color: #ffff" i] .uiOutputText,
-        div[style*="background-color:#ffff" i] .uiOutputText,
-        div[style*="background-color: rgb(255, 255" i] .uiOutputText {
+        div[style*="background-color: #ffffc" i] .uiOutputText,
+        div[style*="background-color:#ffffc" i] .uiOutputText,
+        div[style*="background-color: #ffffd" i] .uiOutputText,
+        div[style*="background-color:#ffffd" i] .uiOutputText,
+        div[style*="background-color: #ffffe" i] .uiOutputText,
+        div[style*="background-color:#ffffe" i] .uiOutputText,
+        div[style*="background-color: rgb(255, 255, 19" i] .uiOutputText,
+        div[style*="background-color: rgb(255, 255, 20" i] .uiOutputText,
+        div[style*="background-color: rgb(255, 255, 21" i] .uiOutputText,
+        div[style*="background-color: rgb(255, 255, 22" i] .uiOutputText {
           color: #181818 !important;
         }
       `;
@@ -1402,32 +1688,163 @@
 
       .slds-button_neutral,
       .slds-button--neutral,
+      .slds-button_outline-brand,
       .slds-button_icon-border,
       .slds-button--icon-border,
       .slds-button_icon-border-filled,
       .slds-button--icon-border-filled,
+      .slds-button_icon-border-inverse,
       .slds-button_icon-more,
       lightning-button button.slds-button_neutral,
-      lightning-button-menu button.slds-button,
-      runtime_platform_actions-action-renderer button.slds-button {
+      lightning-button-icon button.slds-button_icon-border,
+      lightning-button-icon button.slds-button_icon-border-filled,
+      lightning-button-menu button.slds-button_icon-border,
+      lightning-button-menu button.slds-button_icon-border-filled,
+      runtime_platform_actions-action-renderer button.slds-button_neutral,
+      .ql-toolbar button.slds-button {
         background-color: var(--sfe-surface) !important;
         color: var(--sfe-text) !important;
         border-color: var(--sfe-border) !important;
       }
       .slds-button_neutral:hover,
       .slds-button--neutral:hover,
+      .slds-button_outline-brand:hover,
       .slds-button_icon-border:hover,
       .slds-button_icon-border-filled:hover,
       lightning-button button.slds-button_neutral:hover,
-      lightning-button-menu button.slds-button:hover {
+      lightning-button-icon button.slds-button_icon-border:hover,
+      lightning-button-icon button.slds-button_icon-border-filled:hover,
+      lightning-button-menu button.slds-button_icon-border:hover,
+      lightning-button-menu button.slds-button_icon-border-filled:hover,
+      .ql-toolbar button.slds-button:hover {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text) !important;
+      }
+      .slds-button_icon-container,
+      .slds-button--icon-container,
+      .slds-button_icon-bare,
+      .slds-button--icon-bare,
+      li.tabItem button.slds-button,
+      li.slds-sub-tabs__item button.slds-button {
+        background-color: transparent !important;
+        border-color: transparent !important;
+        color: var(--sfe-text-muted) !important;
+      }
+      .slds-button_icon-container:hover,
+      .slds-button--icon-container:hover,
+      .slds-button_icon-bare:hover,
+      .slds-button--icon-bare:hover,
+      li.tabItem button.slds-button:hover,
+      li.slds-sub-tabs__item button.slds-button:hover {
+        background-color: var(--sfe-hover-bg) !important;
+        color: var(--sfe-text) !important;
+      }
+      .slds-button.slds-is-selected,
+      .slds-button_icon-border.slds-is-selected,
+      .slds-button--icon-border.slds-is-selected,
+      .slds-button_icon-border-filled.slds-is-selected,
+      .slds-button--icon-border-filled.slds-is-selected,
+      .ql-toolbar button.ql-active,
+      .ql-toolbar button.slds-is-selected,
+      .ql-toolbar button[aria-pressed="true"],
+      button.slds-button[aria-pressed="true"]:not(.slds-button_brand) {
+        background-color: var(--sfe-accent) !important;
+        color: var(--sfe-accent-contrast) !important;
+        border-color: var(--sfe-accent) !important;
+      }
+      .slds-button.slds-is-selected svg,
+      .slds-button.slds-is-selected svg.slds-button__icon,
+      .ql-toolbar button.ql-active svg,
+      .ql-toolbar button.slds-is-selected svg,
+      .ql-toolbar button[aria-pressed="true"] svg,
+      button.slds-button[aria-pressed="true"]:not(.slds-button_brand) svg {
+        fill: var(--sfe-accent-contrast) !important;
+        color: var(--sfe-accent-contrast) !important;
+      }
+      .slds-button.slds-is-selected .ql-stroke,
+      .ql-toolbar button.ql-active .ql-stroke {
+        stroke: var(--sfe-accent-contrast) !important;
+      }
+      .slds-button.slds-is-selected .ql-fill,
+      .ql-toolbar button.ql-active .ql-fill {
+        fill: var(--sfe-accent-contrast) !important;
       }
       .slds-button_brand,
       .slds-button--brand {
         background-color: var(--sfe-accent) !important;
         color: var(--sfe-accent-contrast) !important;
         border-color: var(--sfe-accent) !important;
+      }
+      button.slds-button:not(.sf-native-bookmark-btn) svg.slds-button__icon,
+      .slds-button:not(.sf-native-bookmark-btn) svg.slds-button__icon,
+      .ql-toolbar button svg,
+      lightning-button-icon svg.slds-button__icon,
+      .slds-icon-text-default {
+        fill: currentColor !important;
+      }
+
+      :host(lightning-icon[icon-name^="standard:"]),
+      :host(lightning-icon[icon-name^="custom:"]),
+      :host(lightning-icon[icon-name^="action:"]),
+      :host([class*="slds-icon-standard-"]),
+      :host([class*="slds-icon-custom-"]),
+      :host([class*="slds-icon-action-"]),
+      lightning-icon[icon-name^="standard:"],
+      lightning-icon[icon-name^="custom:"],
+      lightning-icon[icon-name^="action:"] {
+        --slds-c-icon-color-foreground: #ffffff !important;
+        --sds-c-icon-color-foreground: #ffffff !important;
+        --lwc-colorTextIconInverse: #ffffff !important;
+      }
+
+      /* Quill Rich Text Editor & Reports in Shadow DOM */
+      .slds-rich-text-editor,
+      .slds-rich-text-editor__toolbar,
+      .ql-toolbar,
+      .ql-toolbar.ql-snow,
+      .data-grid-header-cell,
+      [role="columnheader"] {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .ql-container,
+      .ql-editor,
+      .slds-rich-text-editor__textarea {
+        background-color: var(--sfe-input-bg) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .reportOutput,
+      .reportsReportBuilder,
+      .reportsReportPage,
+      .reportToolbar,
+      .report-table-widget,
+      .report-table-widget-container,
+      .report-chart-widget,
+      [class*="report-chart" i],
+      [class*="widget-container" i],
+      .data-grid,
+      .data-grid-table,
+      .data-grid-table-row,
+      .data-grid-table-cell,
+      [role="grid"],
+      [role="treegrid"],
+      [role="row"],
+      [role="gridcell"],
+      [role="rowheader"],
+      .analytics-container,
+      .eclair-component,
+      .slds-text-color_default {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      :is(.data-grid-table-cell, .data-grid-header-cell, [role="gridcell"], [role="rowheader"], [role="columnheader"], .reportOutput) :is(div, span, p, label, strong, b, td, th) {
+        color: inherit !important;
+      }
+      :is(.data-grid-table-cell, .data-grid-header-cell, [role="gridcell"], [role="rowheader"], [role="columnheader"], .reportOutput) a:not(.slds-button) {
+        color: var(--sfe-link) !important;
       }
 
       a:not(.slds-button):not(.tabHeader):not([role="tab"]) {
@@ -1553,6 +1970,20 @@
         :is([part="formatted-rich-text"], .outputRichText, .slds-rich-text-editor__output) a:not(.slds-button) {
           color: var(--sfe-link) !important;
         }
+        [style*="color: #181818" i],
+        [style*="color:#181818" i],
+        [style*="color: #080707" i],
+        [style*="color:#080707" i],
+        [style*="color: #000" i],
+        [style*="color:#000" i],
+        [style*="color: black" i],
+        [style*="color: rgb(0, 0, 0)" i],
+        [style*="color: rgb(24, 24, 24)" i],
+        [style*="color: rgb(22, 50, 92)" i],
+        [style*="color: #16325c" i],
+        [style*="color: #3e3e3c" i] {
+          color: var(--sfe-text) !important;
+        }
       `;
     }
 
@@ -1569,7 +2000,10 @@
     return `
       ${generateMainThemeCSS(settings)}
       html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)),
-      html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body {
+      html:not(:has(.navexWorkspaceManager)):not(:has(.oneWorkspace)) body,
+      #bodyCell,
+      .bodyDiv,
+      #contentWrapper {
         background-color: var(--sfe-surface) !important;
         color: var(--sfe-text) !important;
       }
@@ -1585,6 +2019,9 @@
     hexToRgba,
     mixHex,
     getRelativeLuminance,
+    getRgbLuminance,
+    getRgbContrastRatio,
+    parseCssColorToRgb,
     getContrastColor,
     getContrastRatio,
     derivePaletteFromSeed,
@@ -1662,6 +2099,9 @@
       this._sfShadowRoot = shadowRoot;
       if (isRelevantObserverShadowHost(this)) {
         observeShadowRoot(shadowRoot);
+      }
+      if (typeof observeContrastRoot === 'function') {
+        observeContrastRoot(shadowRoot);
       }
       try {
         if (shadowRoot && shadowRoot.adoptedStyleSheets !== undefined) {
@@ -1749,7 +2189,7 @@
   }
 
   const DEFAULT_SETTINGS = {
-    version: '1.5.1',
+    version: '1.5.2',
     modules: {
       subtabs: true,
       quickViews: true,
@@ -1797,7 +2237,7 @@
         };
 
     const res = {
-      version: '1.5.1',
+      version: '1.5.2',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
@@ -6012,11 +6452,11 @@
     const activeTheme = themeEngine ? themeEngine.resolveActiveTheme(settings) : null;
     const themingEnabled = Boolean(activeTheme);
     const loadingUrl = getEffectiveLoadingUrl(settings);
-    const shouldHideAppName = (settings.modules?.subtabs !== false) && !!(settings.hideAppName || settings.subtabs?.hideAppName);
-    const hideAppNameChanged = shouldHideAppName !== lastAppliedHideAppName;
+    const shouldHideAppName = isTopWindow && (settings.modules?.subtabs !== false) && !!(settings.hideAppName || settings.subtabs?.hideAppName);
+    const hideAppNameChanged = isTopWindow && shouldHideAppName !== lastAppliedHideAppName;
 
-    // 1. Compact Console Header style — ONLY rewrite & fire resize when shouldHideAppName actually changes!
-    if (hideAppNameChanged) {
+    // 1. Compact Console Header style (Top Window Only) — ONLY rewrite & fire resize when shouldHideAppName changes!
+    if (isTopWindow && hideAppNameChanged) {
       lastAppliedHideAppName = shouldHideAppName;
       if (shouldHideAppName) {
         if (!hideAppNameStyle) {
@@ -6495,17 +6935,45 @@
         } catch (_) {}
       }
       syncHomeIconNavContext();
-    } else if (document.documentElement) {
-      // Fast-path: only update the single CSS variable for tab icon tint (~0.01ms, zero DOM layout mutations)
-      try {
-        document.documentElement.style.setProperty('--sf-tab-icon-color', getTabIconColor());
-      } catch (_) {}
+    } else if (!isTopWindow && hideAppNameStyle) {
+      hideAppNameStyle.remove();
     }
 
     if (preloadStyle) preloadStyle.remove();
 
     // 2. Decoupled Static Theme Rules vs. Dynamic :root Tokens (O(1) palette switches!)
-    if (themingEnabled && themeEngine) {
+    if (!isTopWindow) {
+      const strayRules = document.getElementById('sf-theme-rules-style');
+      if (strayRules) strayRules.remove();
+      const strayTokens = document.getElementById('sf-custom-appearance-style');
+      if (strayTokens) strayTokens.remove();
+
+      if (activeTheme && activeTheme.isFullPalette && themeEngine) {
+        if (document.documentElement && document.documentElement.dataset) {
+          document.documentElement.dataset.sfThemeMode = activeTheme.mode;
+          document.documentElement.dataset.sfThemeId = activeTheme.id;
+        }
+        const iframeSig = `${activeTheme.id}|${activeTheme.bg}|${activeTheme.surface}|${activeTheme.accent}|${activeTheme.text}`;
+        const iframeEl = ensureHeadStyleElement('sf-iframe-theme-style');
+        if (iframeEl.dataset.sfThemeSig !== iframeSig || !iframeEl.textContent) {
+          iframeEl.dataset.sfThemeSig = iframeSig;
+          iframeEl.textContent = themeEngine.generateIframeThemeCSS(settings);
+        }
+        syncStylesToAllShadowRoots(seqId);
+        syncStylesToSameOriginIframes(seqId);
+        scheduleContrastAudit(activeTheme);
+      } else {
+        if (document.documentElement && document.documentElement.dataset) {
+          delete document.documentElement.dataset.sfThemeMode;
+          delete document.documentElement.dataset.sfThemeId;
+        }
+        const iframeEl = document.getElementById('sf-iframe-theme-style');
+        if (iframeEl) iframeEl.remove();
+        removeAllShadowThemeStyles(seqId);
+        removeAllIframeThemeStyles(seqId);
+        clearAllContrastFixes();
+      }
+    } else if (themingEnabled && themeEngine) {
       if (document.documentElement && document.documentElement.dataset) {
         document.documentElement.dataset.sfThemeMode = activeTheme.mode;
         document.documentElement.dataset.sfThemeId = activeTheme.id;
@@ -6531,9 +6999,11 @@
       if (activeTheme.isFullPalette) {
         syncStylesToAllShadowRoots(seqId);
         syncStylesToSameOriginIframes(seqId);
+        scheduleContrastAudit(activeTheme);
       } else {
         removeAllShadowThemeStyles(seqId);
         removeAllIframeThemeStyles(seqId);
+        clearAllContrastFixes();
       }
     } else {
       if (document.documentElement && document.documentElement.dataset) {
@@ -6548,9 +7018,33 @@
       lastAppliedTokensCss = '';
       removeAllShadowThemeStyles(seqId);
       removeAllIframeThemeStyles(seqId);
+      clearAllContrastFixes();
     }
 
-    // 3. Independent Loading Animation Stylesheet (never touched during theme switches!)
+    // Update --sf-tab-icon-color AFTER theme stylesheets are added/removed so turning theme off restores native color!
+    if (isTopWindow && document.documentElement) {
+      try {
+        const updateTabIconVar = () => {
+          try {
+            if (document.documentElement) {
+              document.documentElement.style.setProperty('--sf-tab-icon-color', getTabIconColor());
+            }
+          } catch (_) {}
+        };
+        updateTabIconVar();
+        if (!themingEnabled || !activeTheme?.isFullPalette) {
+          requestAnimationFrame(updateTabIconVar);
+        }
+      } catch (_) {}
+    }
+
+    // 3. Independent Loading Animation Stylesheet (Top Window Only; never touched during theme switches!)
+    if (!isTopWindow) {
+      if (preloadLoadingStyle) preloadLoadingStyle.remove();
+      const loadingEl = document.getElementById('sf-loading-appearance-style');
+      if (loadingEl) loadingEl.remove();
+      return;
+    }
     const nextLoadingSig = loadingUrl
       ? `${loadingUrl}|${(settings.loadingImage && settings.loadingImage.size) || 64}|${!!(settings.loadingImage && settings.loadingImage.rotate)}`
       : '';
@@ -6677,6 +7171,9 @@
         nativeShadowRoots.add(root.shadowRoot);
       }
       observeShadowRoot(root.shadowRoot);
+      if (typeof observeContrastRoot === 'function') {
+        observeContrastRoot(root.shadowRoot);
+      }
       scanInitialNativeShadows(root.shadowRoot);
     }
     const children = root.children || [];
@@ -6744,6 +7241,8 @@
     if (!activeTheme || !activeTheme.isFullPalette) return;
     ensureSharedShadowSheetContent(activeTheme.mode);
     attachShadowSheetToRoot(shadowRoot);
+    observeContrastRoot(shadowRoot);
+    queueContrastAuditRoot(shadowRoot);
   }
 
   function syncStylesToAllShadowRoots(seqId) {
@@ -6812,7 +7311,11 @@
       return;
     }
     if (!fDoc || (!fDoc.head && !fDoc.documentElement)) return;
-    if (fDoc.getElementById('sf-custom-appearance-style')) return;
+    const childOwnPageScript = Boolean(
+      fDoc.documentElement &&
+      fDoc.documentElement.dataset &&
+      fDoc.documentElement.dataset.sfMainWorldLoaded === 'true'
+    );
 
     const engine = window.SFEThemes || SFEThemes;
     const settings = getEnhancerSettings();
@@ -6827,19 +7330,622 @@
     }
 
     const themeSig = `${activeTheme.id}|${activeTheme.bg}|${activeTheme.surface}|${activeTheme.accent}|${activeTheme.text}`;
-    if (style && style.dataset.sfThemeSig === themeSig && style.isConnected) return;
-
-    if (!style) {
-      style = fDoc.createElement('style');
-      style.id = 'sf-iframe-theme-style';
-      const parent = fDoc.head || fDoc.documentElement;
-      if (parent) {
-        try { parent.appendChild(style); } catch (_) {}
+    if (!style || style.dataset.sfThemeSig !== themeSig || !style.isConnected) {
+      if (!style) {
+        style = fDoc.createElement('style');
+        style.id = 'sf-iframe-theme-style';
+        const parent = fDoc.head || fDoc.documentElement;
+        if (parent) {
+          try { parent.appendChild(style); } catch (_) {}
+        }
+      }
+      if (style) {
+        style.dataset.sfThemeSig = themeSig;
+        style.textContent = engine.generateIframeThemeCSS(settings);
       }
     }
-    if (style) {
-      style.dataset.sfThemeSig = themeSig;
-      style.textContent = engine.generateIframeThemeCSS(settings);
+
+    if (!childOwnPageScript && fDoc.body) {
+      observeContrastRoot(fDoc.body);
+      queueContrastAuditRoot(fDoc.body);
+    }
+  }
+
+  /* ==========================================================================
+     INCREMENTAL RUNTIME CONTRAST GUARD
+     Time-sliced WCAG contrast self-healer for Light DOM, Shadow DOM & iframes.
+     Neutralizes stray white containers in dark mode and repairs unreadable
+     text/icons (< 2.7:1) using CSS variables so palette switches stay O(1)!
+     ========================================================================== */
+
+  const CONTRAST_SKIP_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'HEAD', 'BASE', 'TITLE',
+    'TEMPLATE', 'IMG', 'VIDEO', 'AUDIO', 'CANVAS', 'IFRAME', 'OBJECT',
+    'EMBED', 'HR', 'BR', 'WBR', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'OPTGROUP'
+  ]);
+  const CONTRAST_BG_TAGS = new Set([
+    'DIV', 'SECTION', 'HEADER', 'FOOTER', 'MAIN', 'ASIDE', 'ARTICLE', 'NAV',
+    'FORM', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD',
+    'UL', 'OL', 'LI', 'DD', 'DT', 'DL', 'FIELDSET'
+  ]);
+  const CONTRAST_MIN_TEXT_RATIO = 2.7;
+  const CONTRAST_MIN_ICON_RATIO = 2.5;
+  const CONTRAST_BUDGET_MS = 4.5;
+
+  let contrastState = null;
+  let contrastWorkStack = [];
+  let contrastPendingRoots = new Set();
+  let contrastTimer = null;
+  let contrastSweepTimer = null;
+  let contrastIdleId = null;
+  let contrastLastMode = '';
+  let contrastLastPaletteSig = '';
+  let contrastObserver = null;
+  const contrastObservedRoots = new WeakSet();
+
+  function ensureContrastObserver() {
+    if (contrastObserver || typeof MutationObserver !== 'function') return contrastObserver;
+    contrastObserver = new MutationObserver((mutations) => {
+      if (!contrastState) return;
+      for (let i = 0; i < mutations.length; i++) {
+        const added = mutations[i].addedNodes;
+        for (let j = 0; j < added.length; j++) {
+          const n = added[j];
+          if (n && n.nodeType === 1 && !isExtensionOwnedNode(n)) {
+            contrastPendingRoots.add(n);
+          }
+        }
+      }
+      if (contrastPendingRoots.size > 0) {
+        scheduleContrastSlice();
+      }
+    });
+    return contrastObserver;
+  }
+
+  function observeContrastRoot(root) {
+    if (!root || contrastObservedRoots.has(root)) return;
+    const obs = ensureContrastObserver();
+    if (!obs) return;
+    try {
+      contrastObservedRoots.add(root);
+      obs.observe(root, { childList: true, subtree: true });
+    } catch (_) {}
+  }
+
+  function cancelPendingContrastWork() {
+    if (contrastTimer) {
+      clearTimeout(contrastTimer);
+      contrastTimer = null;
+    }
+    if (contrastSweepTimer) {
+      clearTimeout(contrastSweepTimer);
+      contrastSweepTimer = null;
+    }
+    if (contrastIdleId !== null && typeof cancelIdleCallback === 'function') {
+      try { cancelIdleCallback(contrastIdleId); } catch (_) {}
+      contrastIdleId = null;
+    }
+  }
+
+  function buildContrastState(activeTheme) {
+    const engine = window.SFEThemes || SFEThemes;
+    if (!engine || !activeTheme || !activeTheme.isFullPalette) return null;
+    const toRgb = engine.hexToRgb;
+    return {
+      mode: activeTheme.mode,
+      paletteSig: `${activeTheme.id}|${activeTheme.bg}|${activeTheme.surface}|${activeTheme.text}|${activeTheme.accent}|${activeTheme.link}`,
+      themeRgbs: {
+        bg: toRgb(activeTheme.bg),
+        surface: toRgb(activeTheme.surface),
+        surfaceAlt: toRgb(activeTheme.surfaceAlt),
+        text: toRgb(activeTheme.text),
+        textMuted: toRgb(activeTheme.textMuted),
+        accent: toRgb(activeTheme.accent),
+        link: toRgb(activeTheme.link),
+        accentContrast: toRgb(activeTheme.contrast || '#ffffff')
+      },
+      engine
+    };
+  }
+
+  function isNearColor(c1, c2) {
+    if (!c1 || !c2) return false;
+    return (
+      Math.abs(c1.r - c2.r) +
+      Math.abs(c1.g - c2.g) +
+      Math.abs(c1.b - c2.b)
+    ) <= 20;
+  }
+
+  function isThemeIntentionalColor(fg, themeRgbs) {
+    return (
+      isNearColor(fg, themeRgbs.text) ||
+      isNearColor(fg, themeRgbs.textMuted) ||
+      isNearColor(fg, themeRgbs.accent) ||
+      isNearColor(fg, themeRgbs.link) ||
+      isNearColor(fg, themeRgbs.accentContrast)
+    );
+  }
+
+  function clearContrastFixesInRoot(root) {
+    if (!root || !root.querySelectorAll) return;
+    try {
+      const fixed = root.querySelectorAll('[data-sfe-contrast-fix]');
+      for (let i = 0; i < fixed.length; i++) {
+        const el = fixed[i];
+        const kind = el.dataset.sfeContrastFix;
+        if (kind === 'color') el.style.removeProperty('color');
+        else if (kind === 'svg-fill') el.style.removeProperty('fill');
+        else if (kind === 'svg-stroke') el.style.removeProperty('stroke');
+        delete el.dataset.sfeContrastFix;
+        delete el._sfeContrastMode;
+      }
+      const fixedBg = root.querySelectorAll('[data-sfe-contrast-bg-fix]');
+      for (let i = 0; i < fixedBg.length; i++) {
+        const el = fixedBg[i];
+        el.style.removeProperty('background-color');
+        delete el.dataset.sfeContrastBgFix;
+      }
+    } catch (_) {}
+  }
+
+  function clearAllContrastFixes() {
+    cancelPendingContrastWork();
+    contrastWorkStack = [];
+    contrastPendingRoots.clear();
+    contrastState = null;
+    contrastLastMode = '';
+    contrastLastPaletteSig = '';
+    if (document.body) clearContrastFixesInRoot(document.body);
+    for (const sr of nativeShadowRoots) {
+      if (sr && sr.host?.isConnected !== false) clearContrastFixesInRoot(sr);
+    }
+    const frames = collectAllIframes(document, []);
+    for (let i = 0; i < frames.length; i++) {
+      try {
+        if (frames[i].contentDocument?.body) {
+          clearContrastFixesInRoot(frames[i].contentDocument.body);
+        }
+      } catch (_) {}
+    }
+  }
+
+  function isExtensionOwnedNode(el) {
+    if (!el) return true;
+    const id = el.id;
+    if (id && id.startsWith('sf-')) return true;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    if (cls && (cls.includes('sf-quick-views') || cls.includes('sf-modal') || cls.includes('sf-home-'))) {
+      return true;
+    }
+    return false;
+  }
+
+  function hasDirectVisibleText(el) {
+    const children = el.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const n = children[i];
+      if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim().length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function getEffectiveBgRgb(el, bgCache, defaultSurfaceRgb, engine) {
+    if (bgCache.has(el)) return bgCache.get(el);
+    const overlays = [];
+    let cur = el;
+    let base = defaultSurfaceRgb;
+    let hasBgImage = false;
+
+    for (let depth = 0; cur && depth < 42; depth++) {
+      if (cur.nodeType !== 1) {
+        cur = cur.parentElement || (cur.getRootNode && cur.getRootNode().host) || null;
+        continue;
+      }
+      let cachedCur = bgCache.get(cur);
+      if (cachedCur) {
+        if (cachedCur.hasBgImage) {
+          hasBgImage = true;
+        } else {
+          base = cachedCur;
+        }
+        break;
+      }
+      const cs = window.getComputedStyle(cur);
+      const bg = engine.parseCssColorToRgb(cs.backgroundColor);
+      // Check opaque backgroundColor BEFORE backgroundImage so decorative SF ancestor url() backdrops don't mask solid cards/cells!
+      if (bg && bg.a >= 0.88) {
+        base = { r: bg.r, g: bg.g, b: bg.b };
+        break;
+      }
+      if (depth <= 2 && cs.backgroundImage && cs.backgroundImage !== 'none' && cs.backgroundImage.includes('url(')) {
+        hasBgImage = true;
+        break;
+      }
+      if (bg && bg.a > 0.05 && overlays.length < 4) {
+        overlays.push(bg);
+      }
+      cur = cur.parentElement || (cur.getRootNode && cur.getRootNode().host) || null;
+    }
+
+    if (hasBgImage) {
+      const res = { hasBgImage: true };
+      bgCache.set(el, res);
+      return res;
+    }
+
+    let r = base.r;
+    let g = base.g;
+    let b = base.b;
+    for (let i = overlays.length - 1; i >= 0; i--) {
+      const ov = overlays[i];
+      const a = ov.a;
+      r = Math.round(ov.r * a + r * (1 - a));
+      g = Math.round(ov.g * a + g * (1 - a));
+      b = Math.round(ov.b * a + b * (1 - a));
+    }
+    const result = { r, g, b };
+    bgCache.set(el, result);
+    return result;
+  }
+
+  function isInsideActiveToggle(el) {
+    try {
+      const btn = el.closest && el.closest('button, .slds-button');
+      if (!btn) return false;
+      return (
+        btn.classList.contains('slds-is-selected') ||
+        btn.classList.contains('ql-active') ||
+        btn.classList.contains('slds-button_brand') ||
+        btn.getAttribute('aria-pressed') === 'true'
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isSkippableSvg(svg) {
+    try {
+      let cur = svg;
+      for (let depth = 0; cur && depth < 8; depth++) {
+        if (cur.nodeType === 1) {
+          const cls = typeof cur.className === 'string' ? cur.className : '';
+          if (
+            cls.includes('slds-icon-standard-') ||
+            cls.includes('slds-icon-custom-') ||
+            cls.includes('slds-icon-action-') ||
+            cls.includes('slds-icon-doctype-') ||
+            cls.includes('slds-avatar') ||
+            cls.includes('recharts-wrapper') ||
+            cls.includes('highcharts-container')
+          ) {
+            return true;
+          }
+          const iconName = cur.getAttribute ? cur.getAttribute('icon-name') : '';
+          if (iconName && (iconName.startsWith('standard:') || iconName.startsWith('custom:') || iconName.startsWith('action:') || iconName.startsWith('doctype:'))) {
+            return true;
+          }
+        }
+        cur = cur.parentElement || (cur.getRootNode && cur.getRootNode().host) || null;
+      }
+      const isUiControlIcon = Boolean(
+        svg.classList.contains('slds-button__icon') ||
+        svg.classList.contains('slds-icon') ||
+        svg.closest('button, .slds-button, .ql-toolbar, lightning-button-icon, lightning-primitive-icon')
+      );
+      if (!isUiControlIcon) return true;
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function auditContainerBackground(el, cs, state, bgCache) {
+    if (state.mode !== 'dark') return;
+    if (!CONTRAST_BG_TAGS.has(el.tagName)) return;
+    if (el.dataset.sfeContrastBgFix) {
+      bgCache.set(el, el.dataset.sfeContrastBgFix === 'surface-alt' ? state.themeRgbs.surfaceAlt : state.themeRgbs.surface);
+      return;
+    }
+    if (el.hasAttribute('data-value')) return;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    if (cls && cls.includes('ql-picker-item')) return;
+    if (cs.backgroundImage && cs.backgroundImage !== 'none' && cs.backgroundImage.includes('url(')) return;
+
+    const bg = state.engine.parseCssColorToRgb(cs.backgroundColor);
+    if (!bg || bg.a < 0.85) return;
+
+    const lum = state.engine.getRgbLuminance(bg.r, bg.g, bg.b);
+    const chroma = Math.max(bg.r, bg.g, bg.b) - Math.min(bg.r, bg.g, bg.b);
+    if (lum < 0.72 || chroma > 18) return;
+
+    try {
+      if (el.closest('.ql-picker-options, .ql-color-picker, .ql-background, .slds-color-picker, .recharts-wrapper, .highcharts-container, .slds-avatar, .slds-badge, .slds-pill')) {
+        return;
+      }
+    } catch (_) {}
+
+    const isHeader =
+      el.tagName === 'TH' ||
+      el.tagName === 'THEAD' ||
+      el.tagName === 'HEADER' ||
+      el.getAttribute('role') === 'columnheader' ||
+      (cls && (cls.includes('header') || cls.includes('Header')));
+
+    el.style.setProperty('background-color', isHeader ? 'var(--sfe-surface-alt)' : 'var(--sfe-surface)', 'important');
+    el.dataset.sfeContrastBgFix = isHeader ? 'surface-alt' : 'surface';
+    bgCache.set(el, isHeader ? state.themeRgbs.surfaceAlt : state.themeRgbs.surface);
+  }
+
+  function auditElementContrast(el, state, bgCache) {
+    if (!el || el.nodeType !== 1 || !el.isConnected) return false;
+    const tag = el.tagName;
+    if (CONTRAST_SKIP_TAGS.has(tag)) return false;
+    if (isExtensionOwnedNode(el)) return false;
+
+    const cls = typeof el.className === 'string' ? el.className : '';
+    if (cls && (cls.includes('slds-assistive-text') || cls.includes('assistiveText') || cls.includes('sr-only'))) {
+      return false;
+    }
+
+    const isSvg = tag === 'svg' || tag === 'SVG';
+    const hasText = !isSvg && hasDirectVisibleText(el);
+    const needsBgCheck = !isSvg && CONTRAST_BG_TAGS.has(tag);
+    if (!isSvg && !hasText && !needsBgCheck) return true;
+
+    const cs = window.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.15) {
+      return false;
+    }
+
+    if (needsBgCheck) {
+      auditContainerBackground(el, cs, state, bgCache);
+    }
+
+    if (!isSvg && !hasText) return true;
+
+    const { engine, themeRgbs } = state;
+
+    if (isSvg) {
+      if (isSkippableSvg(el)) return false;
+      const bg = getEffectiveBgRgb(el, bgCache, themeRgbs.surface, engine);
+      if (!bg || bg.hasBgImage) return false;
+
+      const fillRgb = engine.parseCssColorToRgb(cs.fill);
+      const strokeRgb = engine.parseCssColorToRgb(cs.stroke);
+      const bgLum = engine.getRgbLuminance(bg.r, bg.g, bg.b);
+      const activeToggle = isInsideActiveToggle(el);
+      const targetColor = bgLum < 0.35
+        ? (activeToggle ? 'var(--sfe-accent-contrast)' : 'var(--sfe-text)')
+        : '#181818';
+
+      if (fillRgb && fillRgb.a >= 0.25) {
+        if (!isThemeIntentionalColor(fillRgb, themeRgbs) && engine.getRgbContrastRatio(fillRgb, bg) < CONTRAST_MIN_ICON_RATIO) {
+          el.style.setProperty('fill', targetColor, 'important');
+          el.dataset.sfeContrastFix = 'svg-fill';
+          el._sfeContrastMode = state.mode;
+        }
+      } else if (strokeRgb && strokeRgb.a >= 0.25) {
+        if (!isThemeIntentionalColor(strokeRgb, themeRgbs) && engine.getRgbContrastRatio(strokeRgb, bg) < CONTRAST_MIN_ICON_RATIO) {
+          el.style.setProperty('stroke', targetColor, 'important');
+          el.dataset.sfeContrastFix = 'svg-stroke';
+          el._sfeContrastMode = state.mode;
+        }
+      }
+      return false;
+    }
+
+    const fg = engine.parseCssColorToRgb(cs.color);
+    if (!fg || fg.a < 0.15) return true;
+    if (isThemeIntentionalColor(fg, themeRgbs)) return true;
+
+    const bg = getEffectiveBgRgb(el, bgCache, themeRgbs.surface, engine);
+    if (!bg || bg.hasBgImage) return true;
+
+    const ratio = engine.getRgbContrastRatio(fg, bg);
+    if (ratio >= CONTRAST_MIN_TEXT_RATIO) {
+      el._sfeContrastMode = state.mode;
+      return true;
+    }
+
+    const bgLum = engine.getRgbLuminance(bg.r, bg.g, bg.b);
+    let target = '#181818';
+    if (bgLum < 0.35) {
+      const isLink = tag === 'A' || Boolean(el.closest && el.closest('a:not(.slds-button)'));
+      if (isLink && engine.getRgbContrastRatio(themeRgbs.link, bg) >= 3.0) {
+        target = 'var(--sfe-link)';
+      } else if (isInsideActiveToggle(el) && engine.getRgbContrastRatio(themeRgbs.accentContrast, bg) >= 3.0) {
+        target = 'var(--sfe-accent-contrast)';
+      } else if (engine.getRgbContrastRatio(themeRgbs.text, bg) >= 3.0) {
+        target = 'var(--sfe-text)';
+      } else {
+        target = '#f8fafc';
+      }
+    }
+
+    el.style.setProperty('color', target, 'important');
+    el.dataset.sfeContrastFix = 'color';
+    el._sfeContrastMode = state.mode;
+    return true;
+  }
+
+  function scheduleContrastSlice() {
+    if (contrastIdleId !== null || contrastTimer) return;
+    const run = () => {
+      contrastIdleId = null;
+      contrastTimer = null;
+      processContrastSlice();
+    };
+    if (typeof requestIdleCallback === 'function') {
+      contrastIdleId = requestIdleCallback(run, { timeout: 220 });
+    } else {
+      contrastTimer = setTimeout(run, 32);
+    }
+  }
+
+  function processContrastSlice() {
+    const state = contrastState;
+    if (!state) return;
+
+    if (contrastWorkStack.length === 0 && contrastPendingRoots.size > 0) {
+      for (const root of contrastPendingRoots) {
+        if (root && root.isConnected !== false) {
+          if (root.nodeType === 1) {
+            contrastWorkStack.push(root);
+          } else if (root.children) {
+            for (let i = root.children.length - 1; i >= 0; i--) {
+              contrastWorkStack.push(root.children[i]);
+            }
+          }
+        }
+      }
+      contrastPendingRoots.clear();
+    }
+
+    if (contrastWorkStack.length === 0) return;
+
+    const bgCache = new WeakMap();
+    const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    let count = 0;
+
+    while (contrastWorkStack.length > 0) {
+      const el = contrastWorkStack.pop();
+      if (!el || el.nodeType !== 1 || !el.isConnected) continue;
+      if (CONTRAST_SKIP_TAGS.has(el.tagName) || isExtensionOwnedNode(el)) continue;
+
+      const descend = auditElementContrast(el, state, bgCache);
+      if (el.shadowRoot) {
+        if (el.shadowRoot.adoptedStyleSheets !== undefined) {
+          nativeShadowRoots.add(el.shadowRoot);
+          attachShadowSheetToRoot(el.shadowRoot);
+        }
+        observeContrastRoot(el.shadowRoot);
+        contrastPendingRoots.add(el.shadowRoot);
+      }
+      if (descend && el.children && el.children.length > 0) {
+        for (let i = el.children.length - 1; i >= 0; i--) {
+          contrastWorkStack.push(el.children[i]);
+        }
+      }
+      count++;
+      if ((count & 15) === 0) {
+        const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        if (now - start >= CONTRAST_BUDGET_MS) break;
+      }
+    }
+
+    if (contrastWorkStack.length > 0 || contrastPendingRoots.size > 0) {
+      scheduleContrastSlice();
+    }
+  }
+
+  function queueContrastAuditRoot(root) {
+    if (!contrastState || !root) return;
+    contrastPendingRoots.add(root);
+    scheduleContrastSlice();
+  }
+
+  // Passive re-check when clicking stateful buttons/toolbars or scrolling virtualized grids
+  if (!window._sfContrastClickBound) {
+    window._sfContrastClickBound = true;
+    document.addEventListener('click', (e) => {
+      if (!contrastState || !e.target) return;
+      try {
+        const btn = e.target.closest && e.target.closest('button, .slds-button, .ql-toolbar');
+        if (!btn) return;
+        const container = btn.closest('.ql-toolbar') || btn;
+        setTimeout(() => {
+          if (!contrastState || !container.isConnected) return;
+          clearContrastFixesInRoot(container);
+          queueContrastAuditRoot(container);
+        }, 45);
+      } catch (_) {}
+    }, { capture: true, passive: true });
+
+    let scrollAuditTimer = null;
+    let lastScrollTarget = null;
+    document.addEventListener('scroll', (e) => {
+      if (!contrastState) return;
+      const t = e.target === document ? document.body : e.target;
+      if (t && t.nodeType === 1 && !isExtensionOwnedNode(t)) {
+        lastScrollTarget = t;
+      }
+      if (scrollAuditTimer) return;
+      scrollAuditTimer = setTimeout(() => {
+        scrollAuditTimer = null;
+        if (!contrastState) return;
+        queueContrastAuditRoot(lastScrollTarget && lastScrollTarget.isConnected ? lastScrollTarget : document.body);
+      }, 180);
+    }, { capture: true, passive: true });
+  }
+
+  function scheduleContrastAudit(activeTheme) {
+    const nextState = buildContrastState(activeTheme);
+    if (!nextState) {
+      clearAllContrastFixes();
+      return;
+    }
+
+    const modeChanged = contrastLastMode !== '' && contrastLastMode !== nextState.mode;
+    const sameModePaletteSwitch =
+      contrastLastMode === nextState.mode &&
+      contrastLastPaletteSig !== '' &&
+      contrastLastPaletteSig !== nextState.paletteSig;
+
+    contrastState = nextState;
+    contrastLastMode = nextState.mode;
+    contrastLastPaletteSig = nextState.paletteSig;
+
+    if (modeChanged) {
+      clearAllContrastFixes();
+      contrastState = nextState;
+      contrastLastMode = nextState.mode;
+      contrastLastPaletteSig = nextState.paletteSig;
+    }
+
+    const queueAll = () => {
+      if (!contrastState) return;
+      observeContrastRoot(document.documentElement || document.body);
+      if (document.body) contrastPendingRoots.add(document.body);
+      for (const sr of nativeShadowRoots) {
+        if (sr && sr.host?.isConnected !== false) {
+          observeContrastRoot(sr);
+          contrastPendingRoots.add(sr);
+        }
+      }
+      const frames = collectAllIframes(document, []);
+      for (let i = 0; i < frames.length; i++) {
+        try {
+          const fDoc = frames[i].contentDocument;
+          if (fDoc && fDoc.body && fDoc.documentElement?.dataset?.sfMainWorldLoaded !== 'true') {
+            observeContrastRoot(fDoc.body);
+            contrastPendingRoots.add(fDoc.body);
+          }
+        } catch (_) {}
+      }
+      scheduleContrastSlice();
+    };
+
+    if (sameModePaletteSwitch) {
+      // Existing var(--sfe-*) contrast fixes update in 0.01ms CSS variable time;
+      // defer optional verification until well after cooldown so palette switches feel instant.
+      cancelPendingContrastWork();
+      contrastTimer = setTimeout(() => {
+        contrastTimer = null;
+        queueAll();
+      }, 450);
+    } else {
+      queueAll();
+      // Catch delayed XHR-populated Report grids / Aura widgets on initial load
+      if (!contrastSweepTimer) {
+        contrastSweepTimer = setTimeout(() => {
+          contrastSweepTimer = null;
+          queueAll();
+        }, 1200);
+      }
     }
   }
 
@@ -9135,6 +10241,7 @@
       if (isInternalDOMUpdate || activeTabDragState || isInternalWorkspaceCall) return;
 
       let hasRelevantAddedNode = false;
+      const addedNodesToAudit = [];
       for (let i = 0; i < mutations.length; i++) {
         const m = mutations[i];
         const added = m.addedNodes;
@@ -9145,19 +10252,24 @@
             continue;
           }
           hasRelevantAddedNode = true;
-          break;
+          addedNodesToAudit.push(n);
         }
-        if (hasRelevantAddedNode) break;
       }
       if (!hasRelevantAddedNode) return;
+
+      for (let i = 0; i < addedNodesToAudit.length; i++) {
+        queueContrastAuditRoot(addedNodesToAudit[i]);
+      }
 
       if (checkScheduled) return;
       checkScheduled = true;
       requestAnimationFrame(() => {
         checkScheduled = false;
         if (activeTabDragState || isInternalWorkspaceCall || isInternalDOMUpdate) return;
-        checkAndInjectQuickViews();
-        syncHomeIconNavContext();
+        if (isTopWindow) {
+          checkAndInjectQuickViews();
+          syncHomeIconNavContext();
+        }
         const _s = getEnhancerSettings();
         const _activeTheme = (window.SFEThemes || SFEThemes)?.resolveActiveTheme(_s);
         if (_activeTheme && _activeTheme.isFullPalette) {
@@ -9319,7 +10431,7 @@
     applyAppearanceSettings(getEnhancerSettings());
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => {
-        for (const id of ['sf-theme-rules-style', 'sf-custom-appearance-style', 'sf-loading-appearance-style']) {
+        for (const id of ['sf-theme-rules-style', 'sf-custom-appearance-style', 'sf-iframe-theme-style', 'sf-loading-appearance-style']) {
           const st = document.getElementById(id);
           if (st && document.head && st.parentNode !== document.head) {
             document.head.appendChild(st);
@@ -9508,7 +10620,7 @@
           target.style.setProperty('border-left', 'none', 'important');
           target.style.setProperty('border-right', 'none', 'important');
           target.style.setProperty('box-shadow', 'none', 'important');
-          target.style.setProperty('color', tabIconColor, 'important');
+          target.style.setProperty('color', 'var(--sf-tab-icon-color, #757575)', 'important');
           target.style.setProperty('text-align', 'center', 'important');
           target.style.setProperty('visibility', 'visible', 'important');
           target.style.setProperty('opacity', '1', 'important');
@@ -9619,16 +10731,16 @@
                 arrowBtn.style.setProperty('background', 'transparent', 'important');
                 arrowBtn.style.setProperty('padding', '0', 'important');
                 arrowBtn.style.setProperty('margin', '0', 'important');
-                arrowBtn.style.setProperty('color', tabIconColor, 'important');
+                arrowBtn.style.setProperty('color', 'var(--sf-tab-icon-color, #757575)', 'important');
               }
               const arrowSvg = iconAction.querySelector('svg');
               if (arrowSvg) {
-                arrowSvg.style.setProperty('fill', tabIconColor, 'important');
-                arrowSvg.style.setProperty('color', tabIconColor, 'important');
+                arrowSvg.style.setProperty('fill', 'var(--sf-tab-icon-color, #757575)', 'important');
+                arrowSvg.style.setProperty('color', 'var(--sf-tab-icon-color, #757575)', 'important');
                 arrowSvg.style.setProperty('width', '14px', 'important');
                 arrowSvg.style.setProperty('height', '14px', 'important');
                 const p = arrowSvg.querySelector('path');
-                if (p) p.setAttribute('fill', tabIconColor);
+                if (p) p.setAttribute('fill', 'currentColor');
               }
             }
           }
@@ -9663,11 +10775,11 @@
             svg.setAttribute('width', '18');
             svg.setAttribute('height', '18');
             svg.setAttribute('aria-hidden', 'true');
-            svg.setAttribute('style', `width: 18px !important; height: 18px !important; fill: ${tabIconColor} !important; color: ${tabIconColor} !important; display: block !important; margin: 0 !important; flex-shrink: 0 !important;`);
+            svg.setAttribute('style', 'width: 18px !important; height: 18px !important; fill: var(--sf-tab-icon-color, #757575) !important; color: var(--sf-tab-icon-color, #757575) !important; display: block !important; margin: 0 !important; flex-shrink: 0 !important;');
 
             const path = document.createElementNS(svgNs, 'path');
             path.setAttribute('d', 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z');
-            path.setAttribute('fill', tabIconColor);
+            path.setAttribute('fill', 'currentColor');
             svg.appendChild(path);
 
             target.appendChild(svg);
@@ -9677,12 +10789,12 @@
             svg.setAttribute('height', '18');
             svg.style.setProperty('width', '18px', 'important');
             svg.style.setProperty('height', '18px', 'important');
-            svg.style.setProperty('fill', tabIconColor, 'important');
-            svg.style.setProperty('color', tabIconColor, 'important');
+            svg.style.setProperty('fill', 'var(--sf-tab-icon-color, #757575)', 'important');
+            svg.style.setProperty('color', 'var(--sf-tab-icon-color, #757575)', 'important');
             svg.style.setProperty('margin', '0', 'important');
             svg.style.setProperty('display', 'block', 'important');
             const path = svg.querySelector('path');
-            if (path) path.setAttribute('fill', tabIconColor);
+            if (path) path.setAttribute('fill', 'currentColor');
           }
 
           Array.from(target.children).forEach((child) => {
@@ -12248,5 +13360,5 @@
     setInterval(refreshInspectorMods, 850);
     setTimeout(refreshInspectorMods, 400);
 
-  console.log('[Salesforce Enhancer v1.5.1] Ready: Modular shortcuts, Quick Views, composable .sfe.json plugins, unified themes & loading animations.');
+  console.log('[Salesforce Enhancer v1.5.2] Ready: Modular shortcuts, Quick Views, composable .sfe.json plugins, unified themes & loading animations.');
 })();
