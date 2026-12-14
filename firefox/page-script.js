@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Salesforce Enhancer
 // @namespace    https://etherlucid.local/
-// @version      1.5.3
+// @version      1.5.4
 // @description  Salesforce productivity: subtabs & tab drag-and-drop, Quick Views list bookmarking, declarative Inspector Mods, unified themes, and custom animations.
 // @match        https://*.lightning.force.com/*
 // @match        https://*.salesforce.com/*
@@ -2195,24 +2195,29 @@
     } catch (_) {}
   }
 
+  function isNativeShadowRoot(sr) {
+    return Boolean(sr && sr.adoptedStyleSheets !== undefined);
+  }
+
   const origAttachShadow = Element.prototype.attachShadow;
   if (!Element.prototype._sfPatchedAttachShadow) {
     Element.prototype._sfPatchedAttachShadow = true;
     Element.prototype.attachShadow = function (...args) {
       const shadowRoot = origAttachShadow.apply(this, args);
       trackedShadowRoots.add(shadowRoot);
-      if (shadowRoot && shadowRoot.adoptedStyleSheets !== undefined) {
+      const isNative = isNativeShadowRoot(shadowRoot);
+      if (isNative) {
         nativeShadowRoots.add(shadowRoot);
       }
       this._sfShadowRoot = shadowRoot;
       if (isRelevantObserverShadowHost(this)) {
         observeShadowRoot(shadowRoot);
       }
-      if (typeof observeContrastRoot === 'function') {
+      if (isNative && typeof observeContrastRoot === 'function') {
         observeContrastRoot(shadowRoot);
       }
       try {
-        if (shadowRoot && shadowRoot.adoptedStyleSheets !== undefined) {
+        if (isNative) {
           const s = cachedSettings || (typeof getEnhancerSettings === 'function' ? getEnhancerSettings() : null);
           const activeTheme = window.SFEThemes ? window.SFEThemes.resolveActiveTheme(s) : null;
           if (activeTheme && activeTheme.isFullPalette && typeof syncStylesToShadowRoot === 'function') {
@@ -2297,7 +2302,7 @@
   }
 
   const DEFAULT_SETTINGS = {
-    version: '1.5.3',
+    version: '1.5.4',
     modules: {
       subtabs: true,
       quickViews: true,
@@ -2345,7 +2350,7 @@
         };
 
     const res = {
-      version: '1.5.3',
+      version: '1.5.4',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
@@ -7275,14 +7280,16 @@
     if (!root) return;
     if (root.shadowRoot) {
       trackedShadowRoots.add(root.shadowRoot);
-      if (root.shadowRoot.adoptedStyleSheets !== undefined) {
+      if (isNativeShadowRoot(root.shadowRoot)) {
         nativeShadowRoots.add(root.shadowRoot);
+        observeShadowRoot(root.shadowRoot);
+        if (typeof observeContrastRoot === 'function') {
+          observeContrastRoot(root.shadowRoot);
+        }
+        scanInitialNativeShadows(root.shadowRoot);
+      } else if (isRelevantObserverShadowHost(root)) {
+        observeShadowRoot(root.shadowRoot);
       }
-      observeShadowRoot(root.shadowRoot);
-      if (typeof observeContrastRoot === 'function') {
-        observeContrastRoot(root.shadowRoot);
-      }
-      scanInitialNativeShadows(root.shadowRoot);
     }
     const children = root.children || [];
     for (let i = 0; i < children.length; i++) {
@@ -7513,6 +7520,9 @@
 
   function observeContrastRoot(root) {
     if (!root || contrastObservedRoots.has(root)) return;
+    // Never observe LWC Synthetic ShadowRoots — their children live in Light DOM
+    // and are already covered by document.documentElement.
+    if (root.nodeType === 11 && !isNativeShadowRoot(root)) return;
     const obs = ensureContrastObserver();
     if (!obs) return;
     try {
@@ -7915,25 +7925,29 @@
 
     if (contrastWorkStack.length === 0) return;
 
+    const CONTRAST_MAX_STACK = 4000;
     const bgCache = new WeakMap();
+    const seenInSlice = new WeakSet();
     const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     let count = 0;
 
     while (contrastWorkStack.length > 0) {
       const el = contrastWorkStack.pop();
       if (!el || el.nodeType !== 1 || !el.isConnected) continue;
+      if (seenInSlice.has(el)) continue;
+      seenInSlice.add(el);
       if (CONTRAST_SKIP_TAGS.has(el.tagName) || isExtensionOwnedNode(el)) continue;
 
       const descend = auditElementContrast(el, state, bgCache);
-      if (el.shadowRoot) {
-        if (el.shadowRoot.adoptedStyleSheets !== undefined) {
-          nativeShadowRoots.add(el.shadowRoot);
-          attachShadowSheetToRoot(el.shadowRoot);
-        }
+      // Only traverse/observe Native ShadowRoots; LWC Synthetic ShadowRoots expose
+      // the exact same Light DOM children already walked via el.children below.
+      if (el.shadowRoot && isNativeShadowRoot(el.shadowRoot)) {
+        nativeShadowRoots.add(el.shadowRoot);
+        attachShadowSheetToRoot(el.shadowRoot);
         observeContrastRoot(el.shadowRoot);
         contrastPendingRoots.add(el.shadowRoot);
       }
-      if (descend && el.children && el.children.length > 0) {
+      if (descend && el.children && el.children.length > 0 && contrastWorkStack.length < CONTRAST_MAX_STACK) {
         for (let i = el.children.length - 1; i >= 0; i--) {
           contrastWorkStack.push(el.children[i]);
         }
@@ -7956,13 +7970,13 @@
     scheduleContrastSlice();
   }
 
-  // Passive re-check when clicking stateful buttons/toolbars or scrolling virtualized grids
+  // Passive re-check when clicking stateful toggle buttons/toolbars or scrolling virtualized grids
   if (!window._sfContrastClickBound) {
     window._sfContrastClickBound = true;
     document.addEventListener('click', (e) => {
       if (!contrastState || !e.target) return;
       try {
-        const btn = e.target.closest && e.target.closest('button, .slds-button, .ql-toolbar');
+        const btn = e.target.closest && e.target.closest('.ql-toolbar button, [aria-pressed], .slds-button_stateful, .ql-active, .slds-is-selected');
         if (!btn) return;
         const container = btn.closest('.ql-toolbar') || btn;
         setTimeout(() => {
@@ -7998,7 +8012,10 @@
         try {
           const popups = document.querySelectorAll('[role="listbox"], .uiAutocompleteList, .slds-dropdown, .listContent');
           for (let i = 0; i < popups.length; i++) {
-            queueContrastAuditRoot(popups[i]);
+            const pop = popups[i];
+            if (pop.offsetWidth > 0 && pop.offsetHeight > 0) {
+              queueContrastAuditRoot(pop);
+            }
           }
         } catch (_) {}
       }, 160);
@@ -13485,5 +13502,5 @@
     setInterval(refreshInspectorMods, 850);
     setTimeout(refreshInspectorMods, 400);
 
-  console.log('[Salesforce Enhancer v1.5.3] Ready: Modular shortcuts, Quick Views, composable .sfe.json plugins, unified themes & loading animations.');
+  console.log('[Salesforce Enhancer v1.5.4] Ready: Modular shortcuts, Quick Views, composable .sfe.json plugins, unified themes & loading animations.');
 })();

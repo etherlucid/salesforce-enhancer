@@ -2189,7 +2189,7 @@
 
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.5.3',
+        version: '1.5.4',
         modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
         hideAppName: false,
@@ -2200,7 +2200,7 @@
     }
 
     return {
-      version: '1.5.3',
+      version: '1.5.4',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
