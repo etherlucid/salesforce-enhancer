@@ -1026,6 +1026,13 @@
       .slds-dropdown,
       .slds-listbox,
       .uiMenuList,
+      .uiAutocompleteList,
+      .listContent,
+      .lookup__menu,
+      .lookup__list,
+      .slds-lookup__menu,
+      .slds-lookup__list,
+      [role="listbox"],
       .forceRecordLayout,
       .slds-box,
       .slds-tile,
@@ -1036,6 +1043,73 @@
         background-color: var(--sfe-surface) !important;
         color: var(--sfe-text) !important;
         border-color: var(--sfe-border) !important;
+      }
+
+      /* Aura & SLDS Autocomplete / Lookup Dropdowns (Email Recipients, Lookups, Comboboxes) */
+      .listContent .loadingIndicator,
+      .listContent .loadingIndicator .background,
+      .listContent .emptyListContent,
+      .lookup__list,
+      .lookup__item,
+      .uiAutocompleteOption {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+      }
+      .listContent :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .lookup__list :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .uiAutocompleteList :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .slds-dropdown :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .slds-listbox :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      [role="listbox"] :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      [role="option"] :is(a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .primaryLabel,
+      .mruName,
+      .slds-lookup__result-text,
+      .listContent .loadingIndicator .label {
+        color: var(--sfe-text) !important;
+      }
+      .secondaryLabel,
+      .mruDescription,
+      .slds-lookup__result-meta,
+      .slds-listbox__option-meta,
+      .listContent .secondaryLabel,
+      .lookup__list .secondaryLabel,
+      [role="listbox"] .secondaryLabel,
+      [role="listbox"] .slds-listbox__option-meta,
+      [role="option"] .secondaryLabel,
+      [role="option"] .slds-listbox__option-meta {
+        color: var(--sfe-text-muted) !important;
+      }
+      .listContent :is(mark, .data-match),
+      .lookup__list :is(mark, .data-match),
+      .uiAutocompleteList :is(mark, .data-match),
+      .slds-listbox :is(mark, .data-match) {
+        background-color: var(--sfe-accent-tint) !important;
+        color: var(--sfe-accent) !important;
+      }
+      .lookup__item:hover,
+      .lookup__item.highlighted,
+      .lookup__item.selected,
+      .uiAutocompleteOption:hover,
+      .uiAutocompleteOption.highlighted,
+      .uiAutocompleteOption.selected,
+      .slds-lookup__item-action:hover,
+      .slds-listbox__option.slds-has-focus,
+      [role="option"][aria-selected="true"] {
+        background-color: var(--sfe-hover-bg) !important;
+        color: var(--sfe-text) !important;
+      }
+      .slds-pill,
+      .uiPill,
+      .pillContainer .pill {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .slds-pill__label,
+      .pillText,
+      .uiPill .pillText {
+        color: var(--sfe-text) !important;
       }
 
       .slds-popover_tooltip,
@@ -1587,6 +1661,11 @@
       .slds-popover,
       .slds-dropdown,
       .slds-listbox,
+      .listContent,
+      .lookup__menu,
+      .lookup__list,
+      .uiAutocompleteList,
+      [role="listbox"],
       .slds-modal__content,
       .slds-box,
       .slds-panel,
@@ -1657,6 +1736,35 @@
       .slds-table tbody tr:hover > td,
       .slds-table tbody tr:hover > th {
         background-color: var(--sfe-hover-bg) !important;
+        color: var(--sfe-text) !important;
+      }
+      .listContent :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .lookup__list :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .slds-dropdown :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .slds-listbox :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      [role="listbox"] :is(li, a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      [role="option"] :is(a, div, span, p, strong, b, lightning-formatted-text, lightning-formatted-email),
+      .primaryLabel,
+      .mruName,
+      .slds-lookup__result-text {
+        color: var(--sfe-text) !important;
+      }
+      .secondaryLabel,
+      .mruDescription,
+      .slds-lookup__result-meta,
+      .slds-listbox__option-meta,
+      [role="listbox"] .secondaryLabel,
+      [role="listbox"] .slds-listbox__option-meta {
+        color: var(--sfe-text-muted) !important;
+      }
+      .slds-pill,
+      .uiPill {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text) !important;
+        border-color: var(--sfe-border) !important;
+      }
+      .slds-pill__label,
+      .pillText {
         color: var(--sfe-text) !important;
       }
 
@@ -2081,7 +2189,7 @@
 
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.5.2',
+        version: '1.5.3',
         modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
         hideAppName: false,
@@ -2092,7 +2200,7 @@
     }
 
     return {
-      version: '1.5.2',
+      version: '1.5.3',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
