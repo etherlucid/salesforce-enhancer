@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Salesforce Enhancer
 // @namespace    https://etherlucid.local/
-// @version      1.6.0
+// @version      1.6.1
 // @description  Salesforce productivity: subtabs & tab drag-and-drop, Quick Views, Turbo Mode performance acceleration, declarative .sfe.json plugins, unified themes, and custom animations.
 // @match        https://*.lightning.force.com/*
 // @match        https://*.salesforce.com/*
@@ -2324,7 +2324,7 @@
   }
 
   const DEFAULT_SETTINGS = {
-    version: '1.6.0',
+    version: '1.6.1',
     modules: {
       subtabs: true,
       quickViews: true,
@@ -2375,7 +2375,7 @@
         };
 
     const res = {
-      version: '1.6.0',
+      version: '1.6.1',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
@@ -11912,7 +11912,9 @@
     }
 
     function extractModAuraAuthFromBody(rawBody) {
-      if (typeof rawBody !== 'string' || !hasConfiguredInspectorMods()) return;
+      if (!isTopWindow || typeof rawBody !== 'string') return;
+      // Always capture aura.token & aura.context once (O(1) boolean check thereafter) so early boot XHRs
+      // aren't missed before extension storage sync finishes hydrating inspectorMods.
       if ((!modAuraCapture.token || !modAuraCapture.context) && rawBody.includes('aura.token=')) {
         try {
           const params = new URLSearchParams(rawBody);
@@ -11922,6 +11924,7 @@
           if (c && c.startsWith('{')) modAuraCapture.context = c;
         } catch (_) {}
       }
+      if (!hasConfiguredInspectorMods()) return;
       // Invalidate cross-object parent target caches whenever Salesforce saves/updates/creates a record
       if (/ACTION(?:\$|%24)(?:updateRecord|createRecord|deleteRecord|saveRecord)/i.test(rawBody)) {
         scheduleModMutationRefresh();
@@ -13595,12 +13598,84 @@
     // -------------------------------------------------------------------------
     // Shadow DOM Mounting, Cross-Object Resolution & Lifecycle
     // -------------------------------------------------------------------------
-    // Visit document + nativeShadowRoots in O(k) (~12 roots) without crawling 2,000+ Synthetic ShadowRoots
-    // (LWC Synthetic Shadow DOM children live directly in Light DOM and are matched by document.querySelectorAll).
-    function forEachModRoot(visitor) {
-      visitor(document);
+    const MOD_WALK_SKIP_TAGS = new Set([
+      'SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE',
+      'SVG', 'PATH', 'G', 'DEFS', 'USE', 'SYMBOL', 'IMG', 'BR', 'HR',
+      'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'CANVAS', 'VIDEO', 'AUDIO', 'IFRAME'
+    ]);
+
+    // Leaf LWC widgets that never host records-highlights2, right-pane columns, or record lookup links.
+    const MOD_LEAF_SHADOW_HOST_RE =
+      /^lightning-(?:primitive-|icon$|button|formatted-(?!url$|lookup$|rich-text$)|input|textarea|combobox|helptext|badge|spinner|avatar|pill|breadcrumb|progress|slider|radio|checkbox|select|dual-listbox|timepicker|datepicker|calendar|menu-item|tab-bar|overlay)/i;
+
+    function isInactiveModWorkspace(el) {
+      if (!el || !el.classList) return false;
+      if (el.getAttribute && el.getAttribute('data-sfe-turbo-inactive') === 'true') return true;
+      if (el.classList.contains('slds-hide')) return true;
+      const isWorkspacePanel =
+        el.classList.contains('oneWorkspace') ||
+        (el.tagName === 'SECTION' && el.classList.contains('tabContent'));
+      if (!isWorkspacePanel) return false;
+      if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return true;
+      if (el.classList.contains('active') || el.classList.contains('slds-is-active')) return false;
+      // Only treat as inactive if a sibling in the same container is explicitly active
+      const parent = el.parentElement;
+      if (parent) {
+        for (let sib = parent.firstElementChild; sib; sib = sib.nextElementSibling) {
+          if (sib !== el && sib.classList && (sib.classList.contains('active') || sib.classList.contains('slds-is-active'))) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    // Targeted Shadow DOM walker for custom .sfe.json plugins:
+    // - Only runs when at least one v2 plugin is active (0ms overhead when none are configured)
+    // - Traverses both LWC Synthetic ShadowRoots (whose elements @lwc/synthetic-shadow hides from
+    //   document.querySelectorAll) and Native ShadowRoots, while pruning inactive console tabs
+    //   and leaf lightning-* widgets without allocating querySelectorAll('*') arrays.
+    function forEachModRoot(visitor, { includeInactiveTabs = false } = {}) {
+      const visitedRoots = new WeakSet();
+      const stack = [];
+
+      const enqueueRoot = (root) => {
+        if (!root || visitedRoots.has(root)) return;
+        visitedRoots.add(root);
+        visitor(root);
+        const start = root === document ? document.body : root;
+        if (start && start.firstElementChild) {
+          stack.push(start.firstElementChild);
+        }
+      };
+
+      enqueueRoot(document);
+
+      while (stack.length > 0) {
+        let el = stack.pop();
+        while (el) {
+          const next = el.nextElementSibling;
+          const tag = el.tagName;
+          if (tag && !MOD_WALK_SKIP_TAGS.has(tag)) {
+            if (includeInactiveTabs || !isInactiveModWorkspace(el)) {
+              if (el.firstElementChild) {
+                stack.push(el.firstElementChild);
+              }
+              if (el.localName && el.localName.includes('-')) {
+                const sr = el.shadowRoot || el._sfShadowRoot;
+                if (sr && !visitedRoots.has(sr) && !MOD_LEAF_SHADOW_HOST_RE.test(el.localName)) {
+                  enqueueRoot(sr);
+                }
+              }
+            }
+          }
+          el = next;
+        }
+      }
+
       for (const sr of nativeShadowRoots) {
-        if (sr && sr.host?.isConnected !== false) {
+        if (sr && !visitedRoots.has(sr) && sr.host?.isConnected !== false) {
+          visitedRoots.add(sr);
           visitor(sr);
         }
       }
@@ -13716,7 +13791,7 @@
         root
           .querySelectorAll('.sfe-mod-hover-box, .sfe-mod-highlights-bar, .sfe-mod-banner, .sfe-mod-rightpane-card')
           .forEach((el) => el.remove());
-      });
+      }, { includeInactiveTabs: true });
     }
 
     function extractAnyRecordIdFromText(str) {
@@ -14399,5 +14474,5 @@
       });
     }
 
-  console.log('[Salesforce Enhancer v1.6.0] Ready: Modular shortcuts, Quick Views, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
+  console.log('[Salesforce Enhancer v1.6.1] Ready: Modular shortcuts, Quick Views, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
 })();

@@ -70,7 +70,7 @@
   }
 
   const DEFAULT_SETTINGS = {
-    version: '1.6.0',
+    version: '1.6.1',
     modules: {
       subtabs: true,
       quickViews: true,
@@ -476,7 +476,7 @@
         sf_enhancer_settings: currentSettings,
         // Backward-compatibility mirror for synchronous in-page readers
         sf_appearance_settings: {
-          version: '1.6.0',
+          version: '1.6.1',
           themes: currentSettings.themes,
           accentColor: activeTheme ? activeTheme.accent : '#0176d3',
           isDarkMode: Boolean(activeTheme && activeTheme.isDark),
