@@ -629,7 +629,7 @@
       <img src="icons/icon-32.png" alt="Logo" class="header-logo">
       <span class="header-title">Salesforce Enhancer</span>
     </div>
-    <span class="header-badge">v1.5.4</span>
+    <span class="header-badge">v1.6.0</span>
   </div>
 
   <!-- Top Navigation: Plugins | Themes -->
@@ -754,7 +754,50 @@
       </div>
     </div>
 
-    <!-- Built-in Plugin 4: Loading Animation -->
+    <!-- Built-in Plugin 5: Turbo Mode -->
+    <div class="module-card plugin-card" data-plugin-search="turbo mode performance speed fast lag console containment feed animations telemetry gpu">
+      <div class="module-header">
+        <div>
+          <div class="module-title-group">
+            <span class="module-title">Turbo Mode</span>
+            <span class="mod-item-tag">Built-in</span>
+            <span class="mod-item-tag">Performance</span>
+          </div>
+          <div class="module-desc">
+            Accelerates Salesforce by isolating inactive Console tabs &amp; long Case feeds, snapping UI transitions to 0ms, and short-circuiting background telemetry.
+          </div>
+        </div>
+        <div class="module-controls">
+          <button type="button" class="plugin-gear-btn" id="btnGearTurbo" title="Turbo Mode Settings">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <label class="switch">
+            <input type="checkbox" id="chkModTurbo">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+      <div class="module-body is-disabled" id="turboSettingsBody">
+        <div class="sub-option-row">
+          <span>Isolate inactive Console tabs &amp; long feeds</span>
+          <input type="checkbox" id="chkTurboContainment" checked>
+        </div>
+        <div class="sub-option-row">
+          <span>Instant 0ms UI &amp; stop background stencils</span>
+          <input type="checkbox" id="chkTurboInstantUi" checked>
+        </div>
+        <div class="sub-option-row">
+          <span>Short-circuit O11Y / AILTN telemetry &amp; log floods</span>
+          <input type="checkbox" id="chkTurboTelemetry" checked>
+        </div>
+        <div class="sub-option-row">
+          <span>Freeze hidden tab iframes &amp; background sweeps</span>
+          <input type="checkbox" id="chkTurboIdleGovernor" checked>
+        </div>
+      </div>
+    </div>
+
+    <!-- Built-in Plugin 6: Loading Animation -->
     <div class="module-card plugin-card" data-plugin-search="loading animation spinner gif parrot nyan">
       <div class="module-header">
         <div>

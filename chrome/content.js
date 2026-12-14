@@ -2176,9 +2176,29 @@
     return res;
   }
 
+  const DEFAULT_TURBO_SETTINGS = {
+    workspaceContainment: true,
+    instantUi: true,
+    blockTelemetry: true,
+    idleGovernor: true
+  };
+
+  function normalizeTurboSettings(rawTurbo) {
+    if (!rawTurbo || typeof rawTurbo !== 'object') {
+      return Object.assign({}, DEFAULT_TURBO_SETTINGS);
+    }
+    return {
+      workspaceContainment: rawTurbo.workspaceContainment !== false,
+      instantUi: rawTurbo.instantUi !== false,
+      blockTelemetry: rawTurbo.blockTelemetry !== false,
+      idleGovernor: rawTurbo.idleGovernor !== false
+    };
+  }
+
   function normalizeSettings(raw) {
     const hideAppName = raw ? (raw.hideAppName !== undefined ? !!raw.hideAppName : (raw.subtabs && raw.subtabs.hideAppName !== undefined ? !!raw.subtabs.hideAppName : false)) : false;
     const keybinds = normalizeKeybinds(raw && raw.subtabs && raw.subtabs.keybinds);
+    const turboCfg = normalizeTurboSettings(raw && raw.turbo);
     const themesCfg = ThemeEngine
       ? ThemeEngine.normalizeThemesConfig(raw)
       : {
@@ -2189,9 +2209,10 @@
 
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.5.4',
-        modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, inspectorMods: false, theming: false, loadingAnimation: false },
+        version: '1.6.0',
+        modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, turboMode: false, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
+        turbo: turboCfg,
         hideAppName: false,
         inspectorMods: { mods: [] },
         themes: themesCfg,
@@ -2200,12 +2221,13 @@
     }
 
     return {
-      version: '1.5.4',
+      version: '1.6.0',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
         linkInterceptor: raw.modules ? raw.modules.linkInterceptor !== false : true,
         clipboardFix: raw.modules ? raw.modules.clipboardFix !== false : true,
+        turboMode: raw.modules ? raw.modules.turboMode === true : false,
         inspectorMods: raw.modules ? !!raw.modules.inspectorMods : false,
         theming: !!themesCfg.activeThemeId,
         loadingAnimation: raw.modules ? raw.modules.loadingAnimation === true : (raw.loadingImage ? raw.loadingImage.enabled === true : false)
@@ -2214,6 +2236,7 @@
         hideAppName: hideAppName,
         keybinds: keybinds
       },
+      turbo: turboCfg,
       hideAppName: hideAppName,
       inspectorMods: {
         mods: Array.isArray(raw.inspectorMods && raw.inspectorMods.mods)
@@ -3045,12 +3068,58 @@
     } catch (_) {}
   }
 
+  function generatePreloadTurboCSS(settings) {
+    if (!settings || !settings.modules || settings.modules.turboMode !== true) return '';
+    const t = normalizeTurboSettings(settings.turbo);
+    const rules = [];
+    if (t.workspaceContainment) {
+      rules.push(`
+        [data-sfe-turbo-inactive="true"] {
+          content-visibility: hidden !important;
+          contain: layout style paint !important;
+        }
+        [role="tabpanel"][aria-hidden="true"]:not(.oneUtilityBarPanel):not([class*="utilityBar" i]),
+        .slds-tabs_default__content.slds-hide,
+        .slds-tabs_scoped__content.slds-hide,
+        .slds-tabs_card__content.slds-hide {
+          contain: layout style paint !important;
+        }
+        .cuf-feedElement:not(:focus-within),
+        .slds-feed__item:not(:focus-within),
+        article.slds-post:not(:focus-within),
+        runtime_sales_activities-activity-timeline-item:not(:focus-within) {
+          content-visibility: auto;
+          contain-intrinsic-size: auto 136px;
+        }
+      `);
+    }
+    if (t.instantUi) {
+      rules.push(`
+        html { scroll-behavior: auto !important; }
+        .slds-dropdown, .slds-popover, .slds-modal, .slds-modal__container, .slds-backdrop,
+        .slds-notify, li.tabItem, .tabHeader, .slds-button, button, a, input, textarea, select,
+        .slds-combobox__input, .uiPanel, .forceHoverPanel {
+          transition-duration: 0ms !important;
+          transition-delay: 0ms !important;
+        }
+        .forcePlaceholder, .forcePlaceholder *, .stencil, .stencil *, .slds-stencil, .slds-stencil *,
+        .loading-stencil, .loading-stencil *, [class*="PreviewStencil"] * {
+          animation: none !important;
+          transition: none !important;
+        }
+      `);
+    }
+    return rules.join('\n');
+  }
+
   function injectPreloadStyles(rawSettings) {
     // Once page-script.js is live in the MAIN world, it manages all live stylesheets directly;
     // never re-inject preload <style> tags or re-run header inline mutations from content.js!
     if (document.documentElement && document.documentElement.dataset.sfMainWorldLoaded === 'true') {
       const stalePreload = document.getElementById('sf-preload-theme-style');
       if (stalePreload) stalePreload.remove();
+      const staleTurbo = document.getElementById('sf-preload-turbo-style');
+      if (staleTurbo) staleTurbo.remove();
       if (rawSettings && rawSettings.modules) {
         latestSubtabsEnabled = rawSettings.modules.subtabs !== false;
       }
@@ -3131,6 +3200,22 @@
       }
     } else if (themingStyle) {
       themingStyle.remove();
+    }
+
+    // 2b. Turbo Mode Preload (Zero-flash instant UI & containment before MAIN world boots)
+    const turboPreloadStyle = document.getElementById('sf-preload-turbo-style');
+    const turboCss = generatePreloadTurboCSS(settings);
+    if (turboCss) {
+      let el = turboPreloadStyle;
+      if (!el) {
+        el = document.createElement('style');
+        el.id = 'sf-preload-turbo-style';
+        const root = document.head || document.documentElement;
+        if (root) root.appendChild(el);
+      }
+      if (el) el.textContent = turboCss;
+    } else if (turboPreloadStyle) {
+      turboPreloadStyle.remove();
     }
 
     latestSubtabsEnabled = settings.modules?.subtabs !== false;
@@ -3734,13 +3819,6 @@
           parent.dataset.sfParrotUrl = api.runtime.getURL('parrot.gif');
           parent.dataset.sfNyanUrl = api.runtime.getURL('nyan.gif');
         }
-        const themesScript = document.createElement('script');
-        themesScript.async = false;
-        themesScript.src = api?.runtime?.getURL ? api.runtime.getURL('themes.js') : 'themes.js';
-        themesScript.onload = function () {
-          this.remove();
-        };
-        parent.appendChild(themesScript);
 
         const script = document.createElement('script');
         script.async = false;

@@ -50,13 +50,33 @@
     return res;
   }
 
+  const DEFAULT_TURBO_SETTINGS = {
+    workspaceContainment: true,
+    instantUi: true,
+    blockTelemetry: true,
+    idleGovernor: true
+  };
+
+  function normalizeTurboSettings(rawTurbo) {
+    if (!rawTurbo || typeof rawTurbo !== 'object') {
+      return Object.assign({}, DEFAULT_TURBO_SETTINGS);
+    }
+    return {
+      workspaceContainment: rawTurbo.workspaceContainment !== false,
+      instantUi: rawTurbo.instantUi !== false,
+      blockTelemetry: rawTurbo.blockTelemetry !== false,
+      idleGovernor: rawTurbo.idleGovernor !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.5.4',
+    version: '1.6.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      turboMode: false,
       inspectorMods: false,
       theming: false,
       loadingAnimation: false
@@ -65,6 +85,7 @@
       hideAppName: false,
       keybinds: Object.assign({}, DEFAULT_KEYBINDS)
     },
+    turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -92,8 +113,10 @@
   const themesActivePill = document.getElementById('themesActivePill');
   const txtSearchPlugins = document.getElementById('txtSearchPlugins');
   const btnGearSubtabs = document.getElementById('btnGearSubtabs');
+  const btnGearTurbo = document.getElementById('btnGearTurbo');
   const btnGearLoading = document.getElementById('btnGearLoading');
   let subtabsSettingsOpen = false;
+  let turboSettingsOpen = false;
   let loadingSettingsOpen = false;
 
   const chkModSubtabs = document.getElementById('chkModSubtabs');
@@ -104,6 +127,12 @@
   const chkModQuickViews = document.getElementById('chkModQuickViews');
   const chkModClipboardFix = document.getElementById('chkModClipboardFix');
   const chkModLinkInterceptor = document.getElementById('chkModLinkInterceptor');
+  const chkModTurbo = document.getElementById('chkModTurbo');
+  const turboSettingsBody = document.getElementById('turboSettingsBody');
+  const chkTurboContainment = document.getElementById('chkTurboContainment');
+  const chkTurboInstantUi = document.getElementById('chkTurboInstantUi');
+  const chkTurboTelemetry = document.getElementById('chkTurboTelemetry');
+  const chkTurboIdleGovernor = document.getElementById('chkTurboIdleGovernor');
 
   const installedModsList = document.getElementById('installedModsList');
   const btnImportModFile = document.getElementById('btnImportModFile');
@@ -178,6 +207,7 @@
       res.modules.quickViews = loaded.modules.quickViews !== false;
       res.modules.linkInterceptor = loaded.modules.linkInterceptor !== false;
       res.modules.clipboardFix = loaded.modules.clipboardFix !== false;
+      res.modules.turboMode = loaded.modules.turboMode === true;
       res.modules.inspectorMods = !!loaded.modules.inspectorMods;
       res.modules.loadingAnimation = loaded.modules.loadingAnimation === true;
     } else {
@@ -185,9 +215,12 @@
       res.modules.quickViews = true;
       res.modules.linkInterceptor = true;
       res.modules.clipboardFix = true;
+      res.modules.turboMode = false;
       res.modules.inspectorMods = false;
       res.modules.loadingAnimation = !!(loaded.loadingImage && loaded.loadingImage.enabled);
     }
+
+    res.turbo = normalizeTurboSettings(loaded.turbo);
 
     res.themes = SFEThemes.normalizeThemesConfig(loaded);
     res.modules.theming = Boolean(res.themes.activeThemeId);
@@ -272,6 +305,30 @@
       chkModLinkInterceptor.checked = currentSettings.modules.linkInterceptor !== false;
     }
 
+    // 2b-2. Turbo Mode plugin
+    currentSettings.turbo = normalizeTurboSettings(currentSettings.turbo);
+    if (chkModTurbo) {
+      chkModTurbo.checked = currentSettings.modules.turboMode === true;
+    }
+    if (chkTurboContainment) {
+      chkTurboContainment.checked = currentSettings.turbo.workspaceContainment !== false;
+    }
+    if (chkTurboInstantUi) {
+      chkTurboInstantUi.checked = currentSettings.turbo.instantUi !== false;
+    }
+    if (chkTurboTelemetry) {
+      chkTurboTelemetry.checked = currentSettings.turbo.blockTelemetry !== false;
+    }
+    if (chkTurboIdleGovernor) {
+      chkTurboIdleGovernor.checked = currentSettings.turbo.idleGovernor !== false;
+    }
+    if (turboSettingsBody) {
+      turboSettingsBody.classList.toggle('is-disabled', !turboSettingsOpen);
+    }
+    if (btnGearTurbo) {
+      btnGearTurbo.classList.toggle('active', turboSettingsOpen);
+    }
+
     // 2c. Custom Imported Plugins
     renderInstalledModsList();
 
@@ -313,6 +370,7 @@
         (currentSettings.modules.linkInterceptor !== false ? 1 : 0) +
         (currentSettings.modules.quickViews !== false ? 1 : 0) +
         (currentSettings.modules.clipboardFix !== false ? 1 : 0) +
+        (currentSettings.modules.turboMode === true ? 1 : 0) +
         (currentSettings.modules.loadingAnimation === true ? 1 : 0);
       pluginsActiveCountPill.textContent = String(activeBuiltInCount + activeCustomCount);
     }
@@ -418,13 +476,14 @@
         sf_enhancer_settings: currentSettings,
         // Backward-compatibility mirror for synchronous in-page readers
         sf_appearance_settings: {
-          version: '1.5.4',
+          version: '1.6.0',
           themes: currentSettings.themes,
           accentColor: activeTheme ? activeTheme.accent : '#0176d3',
           isDarkMode: Boolean(activeTheme && activeTheme.isDark),
           applyToSalesforce: Boolean(activeTheme && currentSettings.themes.applyToNavigation !== false),
           modules: currentSettings.modules,
           subtabs: currentSettings.subtabs,
+          turbo: currentSettings.turbo,
           hideAppName: currentSettings.hideAppName,
           inspectorMods: currentSettings.inspectorMods,
           loadingImage: {
@@ -561,6 +620,27 @@
       saveAndApply();
     });
   }
+
+  if (chkModTurbo) {
+    chkModTurbo.addEventListener('change', (e) => {
+      currentSettings.modules.turboMode = e.target.checked;
+      updateUI();
+      saveAndApply();
+    });
+  }
+
+  const bindTurboSubOption = (chk, key) => {
+    if (!chk) return;
+    chk.addEventListener('change', (e) => {
+      currentSettings.turbo = normalizeTurboSettings(currentSettings.turbo);
+      currentSettings.turbo[key] = e.target.checked;
+      saveAndApply();
+    });
+  };
+  bindTurboSubOption(chkTurboContainment, 'workspaceContainment');
+  bindTurboSubOption(chkTurboInstantUi, 'instantUi');
+  bindTurboSubOption(chkTurboTelemetry, 'blockTelemetry');
+  bindTurboSubOption(chkTurboIdleGovernor, 'idleGovernor');
 
   function escapePopupHtml(str) {
     return String(str == null ? '' : str)
@@ -783,6 +863,13 @@
   if (btnGearSubtabs) {
     btnGearSubtabs.addEventListener('click', () => {
       subtabsSettingsOpen = !subtabsSettingsOpen;
+      updateUI();
+    });
+  }
+
+  if (btnGearTurbo) {
+    btnGearTurbo.addEventListener('click', () => {
+      turboSettingsOpen = !turboSettingsOpen;
       updateUI();
     });
   }

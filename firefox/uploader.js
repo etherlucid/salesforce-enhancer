@@ -74,13 +74,33 @@
     return res;
   }
 
+  const DEFAULT_TURBO_SETTINGS = {
+    workspaceContainment: true,
+    instantUi: true,
+    blockTelemetry: true,
+    idleGovernor: true
+  };
+
+  function normalizeTurboSettings(rawTurbo) {
+    if (!rawTurbo || typeof rawTurbo !== 'object') {
+      return Object.assign({}, DEFAULT_TURBO_SETTINGS);
+    }
+    return {
+      workspaceContainment: rawTurbo.workspaceContainment !== false,
+      instantUi: rawTurbo.instantUi !== false,
+      blockTelemetry: rawTurbo.blockTelemetry !== false,
+      idleGovernor: rawTurbo.idleGovernor !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.5.4',
+    version: '1.6.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      turboMode: false,
       inspectorMods: false,
       theming: false,
       loadingAnimation: false
@@ -89,6 +109,7 @@
       hideAppName: false,
       keybinds: Object.assign({}, DEFAULT_KEYBINDS)
     },
+    turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -119,6 +140,8 @@
       hideAppName,
       keybinds: normalizeKeybinds(raw.subtabs && raw.subtabs.keybinds)
     };
+    base.turbo = normalizeTurboSettings(raw.turbo);
+    base.modules.turboMode = Boolean(raw.modules && raw.modules.turboMode === true);
     if (raw.inspectorMods && Array.isArray(raw.inspectorMods.mods)) {
       base.inspectorMods = { mods: raw.inspectorMods.mods.slice() };
     }
@@ -529,6 +552,11 @@
   const chkModLinkInterceptor = document.getElementById('chkModLinkInterceptor');
   const chkModQuickViews = document.getElementById('chkModQuickViews');
   const chkModClipboardFix = document.getElementById('chkModClipboardFix');
+  const chkModTurbo = document.getElementById('chkModTurbo');
+  const chkTurboContainment = document.getElementById('chkTurboContainment');
+  const chkTurboInstantUi = document.getElementById('chkTurboInstantUi');
+  const chkTurboTelemetry = document.getElementById('chkTurboTelemetry');
+  const chkTurboIdleGovernor = document.getElementById('chkTurboIdleGovernor');
   const chkModLoading = document.getElementById('chkModLoading');
   const pluginCardGifStatus = document.getElementById('pluginCardGifStatus');
   const btnOpenGifStudio = document.getElementById('btnOpenGifStudio');
@@ -738,13 +766,14 @@
     const payload = {
       sf_enhancer_settings: currentSettings,
       sf_appearance_settings: {
-        version: '1.5.4',
+        version: '1.6.0',
         themes: currentSettings.themes,
         accentColor: activeTheme ? activeTheme.accent : '#0176d3',
         isDarkMode: Boolean(activeTheme && activeTheme.isDark),
         applyToSalesforce: Boolean(activeTheme && currentSettings.themes.applyToNavigation !== false),
         modules: currentSettings.modules,
         subtabs: currentSettings.subtabs,
+        turbo: currentSettings.turbo,
         hideAppName: currentSettings.hideAppName,
         inspectorMods: currentSettings.inspectorMods,
         loadingImage: {
@@ -1381,6 +1410,22 @@
     if (chkModClipboardFix) {
       chkModClipboardFix.checked = currentSettings.modules.clipboardFix !== false;
     }
+    currentSettings.turbo = normalizeTurboSettings(currentSettings.turbo);
+    if (chkModTurbo) {
+      chkModTurbo.checked = currentSettings.modules.turboMode === true;
+    }
+    if (chkTurboContainment) {
+      chkTurboContainment.checked = currentSettings.turbo.workspaceContainment !== false;
+    }
+    if (chkTurboInstantUi) {
+      chkTurboInstantUi.checked = currentSettings.turbo.instantUi !== false;
+    }
+    if (chkTurboTelemetry) {
+      chkTurboTelemetry.checked = currentSettings.turbo.blockTelemetry !== false;
+    }
+    if (chkTurboIdleGovernor) {
+      chkTurboIdleGovernor.checked = currentSettings.turbo.idleGovernor !== false;
+    }
     if (chkModLoading) {
       chkModLoading.checked = currentSettings.modules.loadingAnimation === true;
     }
@@ -1396,6 +1441,7 @@
         (currentSettings.modules.linkInterceptor !== false ? 1 : 0) +
         (currentSettings.modules.quickViews !== false ? 1 : 0) +
         (currentSettings.modules.clipboardFix !== false ? 1 : 0) +
+        (currentSettings.modules.turboMode === true ? 1 : 0) +
         (currentSettings.modules.loadingAnimation === true ? 1 : 0);
       pluginsActiveCountPill.textContent = String(activeBuiltInCount + activeCustomCount);
     }
@@ -1739,6 +1785,25 @@
       persistCurrentSettings();
     });
   }
+  if (chkModTurbo) {
+    chkModTurbo.addEventListener('change', (e) => {
+      currentSettings.modules.turboMode = e.target.checked;
+      updateUI();
+      persistCurrentSettings();
+    });
+  }
+  const bindUploaderTurboOption = (chk, key) => {
+    if (!chk) return;
+    chk.addEventListener('change', (e) => {
+      currentSettings.turbo = normalizeTurboSettings(currentSettings.turbo);
+      currentSettings.turbo[key] = e.target.checked;
+      persistCurrentSettings();
+    });
+  };
+  bindUploaderTurboOption(chkTurboContainment, 'workspaceContainment');
+  bindUploaderTurboOption(chkTurboInstantUi, 'instantUi');
+  bindUploaderTurboOption(chkTurboTelemetry, 'blockTelemetry');
+  bindUploaderTurboOption(chkTurboIdleGovernor, 'idleGovernor');
   if (chkModLoading) {
     chkModLoading.addEventListener('change', (e) => {
       currentSettings.modules.loadingAnimation = e.target.checked;

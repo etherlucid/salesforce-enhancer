@@ -1140,7 +1140,7 @@
       <img src="icons/icon-48.png" alt="Salesforce Enhancer" class="brand-logo">
       <div class="brand-meta">
         <div class="brand-title">Salesforce Enhancer</div>
-        <span class="brand-version">v1.5.4</span>
+        <span class="brand-version">v1.6.0</span>
       </div>
     </div>
 
@@ -1296,6 +1296,44 @@
             <label class="switch">
               <input type="checkbox" id="chkModClipboardFix" checked>
               <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Turbo Mode -->
+        <div class="plugin-card" data-plugin-kind="builtin" data-plugin-search="turbo mode performance speed fast lag console containment feed animations telemetry gpu">
+          <div class="plugin-card-head">
+            <div>
+              <div class="plugin-title-row">
+                <span class="plugin-name">Turbo Mode</span>
+                <span class="tag-pill">Built-in</span>
+                <span class="tag-pill">Performance</span>
+              </div>
+              <div class="plugin-desc">
+                Accelerates Salesforce by isolating inactive Console tabs &amp; long Case feeds, snapping UI transitions to 0ms, and short-circuiting background telemetry.
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkModTurbo">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="plugin-card-footer" style="flex-direction:column; align-items:flex-start; gap:7px;">
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkTurboContainment" checked>
+              <span>Isolate inactive Console tabs &amp; virtualize long Case feeds</span>
+            </label>
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkTurboInstantUi" checked>
+              <span>Instant 0ms UI transitions &amp; stop background stencil animations</span>
+            </label>
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkTurboTelemetry" checked>
+              <span>Short-circuit O11Y / AILTN telemetry beacons &amp; CTI debug floods</span>
+            </label>
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkTurboIdleGovernor" checked>
+              <span>Freeze hidden tab iframes &amp; pause background sweeps</span>
             </label>
           </div>
         </div>

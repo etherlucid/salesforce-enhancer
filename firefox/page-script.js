@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Salesforce Enhancer
 // @namespace    https://etherlucid.local/
-// @version      1.5.4
-// @description  Salesforce productivity: subtabs & tab drag-and-drop, Quick Views list bookmarking, declarative Inspector Mods, unified themes, and custom animations.
+// @version      1.6.0
+// @description  Salesforce productivity: subtabs & tab drag-and-drop, Quick Views, Turbo Mode performance acceleration, declarative .sfe.json plugins, unified themes, and custom animations.
 // @match        https://*.lightning.force.com/*
 // @match        https://*.salesforce.com/*
 // @match        https://*.force.com/*
@@ -2223,6 +2223,9 @@
           if (activeTheme && activeTheme.isFullPalette && typeof syncStylesToShadowRoot === 'function') {
             syncStylesToShadowRoot(shadowRoot);
           }
+          if (s && s.modules && s.modules.turboMode === true && typeof syncTurboToShadowRoot === 'function') {
+            syncTurboToShadowRoot(shadowRoot, s);
+          }
         }
       } catch (_) {}
       return shadowRoot;
@@ -2301,13 +2304,33 @@
     return res;
   }
 
+  const DEFAULT_TURBO_SETTINGS = {
+    workspaceContainment: true,
+    instantUi: true,
+    blockTelemetry: true,
+    idleGovernor: true
+  };
+
+  function normalizeTurboSettings(rawTurbo) {
+    if (!rawTurbo || typeof rawTurbo !== 'object') {
+      return Object.assign({}, DEFAULT_TURBO_SETTINGS);
+    }
+    return {
+      workspaceContainment: rawTurbo.workspaceContainment !== false,
+      instantUi: rawTurbo.instantUi !== false,
+      blockTelemetry: rawTurbo.blockTelemetry !== false,
+      idleGovernor: rawTurbo.idleGovernor !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.5.4',
+    version: '1.6.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      turboMode: false,
       inspectorMods: false,
       theming: false,
       loadingAnimation: false
@@ -2316,6 +2339,7 @@
       hideAppName: false,
       keybinds: Object.assign({}, DEFAULT_KEYBINDS)
     },
+    turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -2341,6 +2365,7 @@
 
     const hideAppName = raw.hideAppName !== undefined ? !!raw.hideAppName : (raw.subtabs && raw.subtabs.hideAppName !== undefined ? !!raw.subtabs.hideAppName : false);
     const keybinds = normalizeKeybinds(raw.subtabs && raw.subtabs.keybinds);
+    const turbo = normalizeTurboSettings(raw.turbo);
     const themes = (window.SFEThemes || SFEThemes)
       ? (window.SFEThemes || SFEThemes).normalizeThemesConfig(raw)
       : {
@@ -2350,12 +2375,13 @@
         };
 
     const res = {
-      version: '1.5.4',
+      version: '1.6.0',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
         linkInterceptor: raw.modules ? raw.modules.linkInterceptor !== false : true,
         clipboardFix: raw.modules ? raw.modules.clipboardFix !== false : true,
+        turboMode: raw.modules ? raw.modules.turboMode === true : false,
         inspectorMods: raw.modules ? !!raw.modules.inspectorMods : false,
         theming: Boolean(themes.activeThemeId),
         loadingAnimation: raw.modules ? raw.modules.loadingAnimation === true : (raw.loadingImage ? raw.loadingImage.enabled === true : false)
@@ -2364,6 +2390,7 @@
         hideAppName: hideAppName,
         keybinds: keybinds
       },
+      turbo,
       hideAppName: hideAppName,
       inspectorMods: {
         mods: Array.isArray(raw.inspectorMods && raw.inspectorMods.mods)
@@ -3814,22 +3841,9 @@
     }, 500);
   }
 
-  // Prevent browser text selection on modifier clicks (Lightning Console apps only)
-  window.addEventListener(
-    'selectstart',
-    (event) => {
-      const _modSettings = getEnhancerSettings();
-      if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
-      if (!isConsoleAppActive()) return;
-      if (event.altKey || event.metaKey || event.ctrlKey) {
-        event.preventDefault();
-      }
-    },
-    true
-  );
-
   let snapshotDebounceTimer = null;
   function scheduleSnapshotTabState(delay = 250) {
+    if (!isTopWindow) return;
     clearTimeout(snapshotDebounceTimer);
     snapshotDebounceTimer = setTimeout(() => {
       if (!activeTabDragState && !isInternalWorkspaceCall) {
@@ -3840,144 +3854,160 @@
 
   let lastMouseDownPos = null;
 
-  window.addEventListener(
-    'mousedown',
-    (event) => {
-      if (event.button === 0) {
-        lastMouseDownPos = {
-          x: event.clientX,
-          y: event.clientY,
-          hadModifier: !!(event.altKey || event.metaKey || event.ctrlKey),
-          at: Date.now()
-        };
-      }
-      const _modSettings = getEnhancerSettings();
-      if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
-      if (!isConsoleAppActive()) return;
-      const isCmdOrCtrl = event.metaKey || event.ctrlKey;
-      const isAlt = event.altKey;
+  if (isTopWindow) {
+    // Prevent browser text selection on modifier clicks (Lightning Console apps only)
+    window.addEventListener(
+      'selectstart',
+      (event) => {
+        const _modSettings = getEnhancerSettings();
+        if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
+        if (!isConsoleAppActive()) return;
+        if (event.altKey || event.metaKey || event.ctrlKey) {
+          event.preventDefault();
+        }
+      },
+      true
+    );
 
-      if ((isAlt || isCmdOrCtrl) && event.button === 0) {
-        snapshotTabState();
+    window.addEventListener(
+      'mousedown',
+      (event) => {
+        if (event.button === 0) {
+          lastMouseDownPos = {
+            x: event.clientX,
+            y: event.clientY,
+            hadModifier: !!(event.altKey || event.metaKey || event.ctrlKey),
+            at: Date.now()
+          };
+        }
+        const _modSettings = getEnhancerSettings();
+        if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
+        if (!isConsoleAppActive()) return;
+        const isCmdOrCtrl = event.metaKey || event.ctrlKey;
+        const isAlt = event.altKey;
+
+        if ((isAlt || isCmdOrCtrl) && event.button === 0) {
+          snapshotTabState();
+          const target = extractTargetFromEvent(event);
+          if (target) {
+            event.preventDefault();
+            try {
+              window.getSelection()?.removeAllRanges();
+            } catch (_) {}
+            event.stopPropagation();
+          }
+        } else if (event.button === 0 && !isEditableKeyboardEvent(event)) {
+          scheduleSnapshotTabState(350);
+        }
+      },
+      true
+    );
+
+    window.addEventListener(
+      'click',
+      (event) => {
+        if (event.button !== 0) return;
+        const _modSettings = getEnhancerSettings();
+        if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
+        if (!isConsoleAppActive()) return;
+
+        const isCmdOrCtrl = event.metaKey || event.ctrlKey;
+        const isAlt = event.altKey;
+
+        if (!isAlt && !isCmdOrCtrl) return;
+
+        // Ignore drag-selections (e.g. selecting text in an article and pressing Cmd slightly before releasing mouse)
+        if (lastMouseDownPos && Date.now() - lastMouseDownPos.at < 10000) {
+          const dx = Math.abs(event.clientX - lastMouseDownPos.x);
+          const dy = Math.abs(event.clientY - lastMouseDownPos.y);
+          if (dx > 6 || dy > 6 || (!lastMouseDownPos.hadModifier && isCmdOrCtrl)) {
+            return;
+          }
+        }
+        try {
+          const sel = window.getSelection ? window.getSelection() : null;
+          if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+            return;
+          }
+        } catch (_) {}
+
         const target = extractTargetFromEvent(event);
         if (target) {
-          event.preventDefault();
           try {
             window.getSelection()?.removeAllRanges();
           } catch (_) {}
-          event.stopPropagation();
         }
-      } else if (event.button === 0) {
-        scheduleSnapshotTabState(300);
-      }
-    },
-    true
-  );
 
-  window.addEventListener(
-    'click',
-    (event) => {
-      if (event.button !== 0) return;
-      const _modSettings = getEnhancerSettings();
-      if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
-      if (!isConsoleAppActive()) return;
+        // --- Scenario A: Alt / Option is held -> Open as SUBTAB ---
+        if (isAlt && !isCmdOrCtrl) {
+          const openInBackground = event.shiftKey;
+          const preferPinned = false;
 
-      const isCmdOrCtrl = event.metaKey || event.ctrlKey;
-      const isAlt = event.altKey;
+          if (target) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
 
-      if (!isAlt && !isCmdOrCtrl) return;
+            if (target.recordId && !target.url) {
+              target.url = `/lightning/r/${target.recordId}/view`;
+            }
 
-      // Ignore drag-selections (e.g. selecting text in an article and pressing Cmd slightly before releasing mouse)
-      if (lastMouseDownPos && Date.now() - lastMouseDownPos.at < 10000) {
-        const dx = Math.abs(event.clientX - lastMouseDownPos.x);
-        const dy = Math.abs(event.clientY - lastMouseDownPos.y);
-        if (dx > 6 || dy > 6 || (!lastMouseDownPos.hadModifier && isCmdOrCtrl)) {
-          return;
-        }
-      }
-      try {
-        const sel = window.getSelection ? window.getSelection() : null;
-        if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
-          return;
-        }
-      } catch (_) {}
-
-      const target = extractTargetFromEvent(event);
-      if (target) {
-        try {
-          window.getSelection()?.removeAllRanges();
-        } catch (_) {}
-      }
-
-      // --- Scenario A: Alt / Option is held -> Open as SUBTAB ---
-      if (isAlt && !isCmdOrCtrl) {
-        const openInBackground = event.shiftKey;
-        const preferPinned = false;
-
-        if (target) {
-          event.preventDefault();
-          event.stopPropagation();
-          event.stopImmediatePropagation();
-
-          if (target.recordId && !target.url) {
-            target.url = `/lightning/r/${target.recordId}/view`;
+            openTargetAsSubtab(target, {
+              openInBackground,
+              preferPinned
+            }).then(() => {
+              setTimeout(() => {
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+              }, 120);
+            }).catch(() => {
+              if (target.url) window.location.assign(target.url);
+            });
+            return;
           }
 
-          openTargetAsSubtab(target, {
-            openInBackground,
-            preferPinned
-          }).then(() => {
+          armNavigationIntercept(openInBackground, preferPinned);
+          return;
+        }
+
+        // --- Scenario B: Cmd (Mac) or Ctrl (PC) is held -> Open as NEW PRIMARY WORKSPACE TAB ---
+        if (isCmdOrCtrl && !isAlt) {
+          if (target) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+
             setTimeout(() => {
               document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-            }, 120);
-          }).catch(() => {
-            if (target.url) window.location.assign(target.url);
-          });
-          return;
+            }, 50);
+
+            const focus = !event.shiftKey;
+            openTargetAsPrimaryTab(target, { focus });
+            return;
+          }
         }
+      },
+      true
+    );
 
-        armNavigationIntercept(openInBackground, preferPinned);
-        return;
-      }
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Enter') return;
+        const _modSettings = getEnhancerSettings();
+        if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
+        if (!isConsoleAppActive()) return;
+        const isCmdOrCtrl = event.metaKey || event.ctrlKey;
+        const isAlt = event.altKey;
 
-      // --- Scenario B: Cmd (Mac) or Ctrl (PC) is held -> Open as NEW PRIMARY WORKSPACE TAB ---
-      if (isCmdOrCtrl && !isAlt) {
-        if (target) {
-          event.preventDefault();
-          event.stopPropagation();
-          event.stopImmediatePropagation();
-
-          setTimeout(() => {
-            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-          }, 50);
-
-          const focus = !event.shiftKey;
-          openTargetAsPrimaryTab(target, { focus });
-          return;
+        if (isAlt && !isCmdOrCtrl) {
+          snapshotTabState();
+          const openInBackground = event.shiftKey;
+          armNavigationIntercept(openInBackground, false);
         }
-      }
-    },
-    true
-  );
-
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.key !== 'Enter') return;
-      const _modSettings = getEnhancerSettings();
-      if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
-      if (!isConsoleAppActive()) return;
-      const isCmdOrCtrl = event.metaKey || event.ctrlKey;
-      const isAlt = event.altKey;
-
-      if (isAlt && !isCmdOrCtrl) {
-        snapshotTabState();
-        const openInBackground = event.shiftKey;
-        armNavigationIntercept(openInBackground, false);
-      }
-    },
-    true
-  );
+      },
+      true
+    );
+  }
 
   /* ==========================================================================
      TAB & SUBTAB KEYBOARD SHORTCUTS (v1.3.2)
@@ -7272,6 +7302,11 @@
       if (loadingEl) loadingEl.remove();
       if (preloadLoadingStyle) preloadLoadingStyle.remove();
     }
+
+    // 4. Built-in Turbo Mode Performance Engine (Live-toggleable Light DOM, Shadow DOM, Iframes & Telemetry)
+    if (typeof applyTurboSettings === 'function') {
+      applyTurboSettings(settings);
+    }
   }
 
   let hasScannedInitialNativeShadows = false;
@@ -7436,6 +7471,10 @@
     const settings = getEnhancerSettings();
     const activeTheme = engine ? engine.resolveActiveTheme(settings) : null;
 
+    if (!childOwnPageScript && typeof syncTurboStyleToIframeDoc === 'function') {
+      syncTurboStyleToIframeDoc(fDoc, settings);
+    }
+
     let style = fDoc.getElementById('sf-iframe-theme-style');
     if (!activeTheme || !activeTheme.isFullPalette) {
       if (style) {
@@ -7589,6 +7628,9 @@
   function clearContrastFixesInRoot(root) {
     if (!root || !root.querySelectorAll) return;
     try {
+      delete root._sfeContrastSig;
+      delete root._sfeContrastBgSig;
+      delete root._sfeContrastMode;
       const fixed = root.querySelectorAll('[data-sfe-contrast-fix]');
       for (let i = 0; i < fixed.length; i++) {
         const el = fixed[i];
@@ -7598,12 +7640,21 @@
         else if (kind === 'svg-stroke') el.style.removeProperty('stroke');
         delete el.dataset.sfeContrastFix;
         delete el._sfeContrastMode;
+        delete el._sfeContrastSig;
       }
       const fixedBg = root.querySelectorAll('[data-sfe-contrast-bg-fix]');
       for (let i = 0; i < fixedBg.length; i++) {
         const el = fixedBg[i];
         el.style.removeProperty('background-color');
         delete el.dataset.sfeContrastBgFix;
+        delete el._sfeContrastBgSig;
+      }
+      const descendants = root.children && root.children.length <= 64 ? root.querySelectorAll('*') : null;
+      if (descendants) {
+        for (let i = 0; i < descendants.length; i++) {
+          delete descendants[i]._sfeContrastSig;
+          delete descendants[i]._sfeContrastBgSig;
+        }
       }
     } catch (_) {}
   }
@@ -7809,10 +7860,12 @@
       return false;
     }
 
+    const sig = state.paletteSig;
     const isSvg = tag === 'svg' || tag === 'SVG';
     const hasText = !isSvg && hasDirectVisibleText(el);
-    const needsBgCheck = !isSvg && CONTRAST_BG_TAGS.has(tag);
-    if (!isSvg && !hasText && !needsBgCheck) return true;
+    const needsBgCheck = state.mode === 'dark' && !isSvg && CONTRAST_BG_TAGS.has(tag) && el._sfeContrastBgSig !== sig;
+    const needsFgCheck = (isSvg || hasText) && el._sfeContrastSig !== sig;
+    if (!needsBgCheck && !needsFgCheck) return !isSvg;
 
     const cs = window.getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.15) {
@@ -7821,13 +7874,15 @@
 
     if (needsBgCheck) {
       auditContainerBackground(el, cs, state, bgCache);
+      el._sfeContrastBgSig = sig;
     }
 
-    if (!isSvg && !hasText) return true;
+    if (!needsFgCheck) return !isSvg;
 
     const { engine, themeRgbs } = state;
 
     if (isSvg) {
+      el._sfeContrastSig = sig;
       if (isSkippableSvg(el)) return false;
       const bg = getEffectiveBgRgb(el, bgCache, themeRgbs.surface, engine);
       if (!bg || bg.hasBgImage) return false;
@@ -7856,6 +7911,7 @@
       return false;
     }
 
+    el._sfeContrastSig = sig;
     const fg = engine.parseCssColorToRgb(cs.color);
     if (!fg || fg.a < 0.15) return true;
     if (isThemeIntentionalColor(fg, themeRgbs)) return true;
@@ -7892,6 +7948,7 @@
 
   function scheduleContrastSlice() {
     if (contrastIdleId !== null || contrastTimer) return;
+    if (document.hidden) return;
     const run = () => {
       contrastIdleId = null;
       contrastTimer = null;
@@ -7991,17 +8048,27 @@
     let lastScrollTarget = null;
     document.addEventListener('scroll', (e) => {
       if (!contrastState) return;
-      const t = e.target === document ? document.body : e.target;
-      if (t && t.nodeType === 1 && !isExtensionOwnedNode(t)) {
+      const t = e.target;
+      // Only audit inner virtualized scroll containers (never re-queue document/body on window scroll)
+      if (!t || t === document || t === document.body || t === document.documentElement) return;
+      if (t.nodeType === 1 && !isExtensionOwnedNode(t)) {
         lastScrollTarget = t;
+      } else {
+        return;
       }
       if (scrollAuditTimer) return;
       scrollAuditTimer = setTimeout(() => {
         scrollAuditTimer = null;
-        if (!contrastState) return;
-        queueContrastAuditRoot(lastScrollTarget && lastScrollTarget.isConnected ? lastScrollTarget : document.body);
+        if (!contrastState || !lastScrollTarget || !lastScrollTarget.isConnected) return;
+        queueContrastAuditRoot(lastScrollTarget);
       }, 180);
     }, { capture: true, passive: true });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && contrastState && (contrastWorkStack.length > 0 || contrastPendingRoots.size > 0)) {
+        scheduleContrastSlice();
+      }
+    });
 
     let popupAuditTimer = null;
     const scheduleOpenPopupAudit = () => {
@@ -8124,6 +8191,701 @@
         const style = fDoc && fDoc.getElementById('sf-iframe-theme-style');
         if (style) style.remove();
       } catch (_) {}
+    }
+  }
+
+  /* ==========================================================================
+     BUILT-IN TURBO MODE ENGINE (v1.6.0)
+     Toggleable, zero-hack performance acceleration across 4 orthogonal pillars:
+     1. workspaceContainment: Isolates inactive Console tabs & virtualizes off-screen Case Feeds
+     2. instantUi: 0ms snappy dropdowns/modals/tabs & stops infinite 60fps stencil shimmers
+     3. blockTelemetry: Short-circuits fire-and-forget AILTN/O11Y beacons & CTI [DEB] log floods
+     4. idleGovernor: Freezes hidden tab iframe painting & pauses background animations/sweeps
+     ========================================================================== */
+
+  let lastAppliedTurboSig = '';
+  let sfeShadowTurboSheet = null;
+  let sfeShadowTurboSig = '';
+  const adoptedTurboShadowRoots = new WeakSet();
+  let turboWorkspaceObserver = null;
+  let turboWorkspaceBindTimer = null;
+  let turboWorkspaceSyncScheduled = false;
+  let turboWorkspaceContainmentActive = false;
+  let turboTelemetryActive = false;
+  let turboTelemetryHooksInstalled = false;
+  const CTI_IFRAME_SELECTOR =
+    'iframe[src*="five9" i], iframe[src*="cti" i], iframe[src*="softphone" i], iframe[src*="omni" i], ' +
+    'iframe[src*="genesys" i], iframe[src*="talkdesk" i], iframe[src*="ringcentral" i], iframe[src*="amazonconnect" i], ' +
+    'iframe[name*="softphone" i], iframe[name*="cti" i], iframe[title*="softphone" i], iframe[title*="phone" i]';
+
+  function generateTurboLightCSS(turboCfg, isChildFrame = false) {
+    const rules = [];
+    if (turboCfg.workspaceContainment && !isChildFrame) {
+      rules.push(`
+        /* Isolate inactive Console workspaces & tab panels from layout, style, and paint */
+        [data-sfe-turbo-inactive="true"] {
+          content-visibility: hidden !important;
+          contain: layout style paint !important;
+        }
+        [role="tabpanel"][aria-hidden="true"]:not(.oneUtilityBarPanel):not([class*="utilityBar" i]),
+        .slds-tabs_default__content.slds-hide,
+        .slds-tabs_scoped__content.slds-hide,
+        .slds-tabs_card__content.slds-hide {
+          contain: layout style paint !important;
+        }
+        /* Virtualize off-screen Case Feed & Activity Timeline items while preserving overhanging menus on focus */
+        .cuf-feedElement:not(:focus-within),
+        .slds-feed__item:not(:focus-within),
+        article.slds-post:not(:focus-within),
+        runtime_sales_activities-activity-timeline-item:not(:focus-within) {
+          content-visibility: auto;
+          contain-intrinsic-size: auto 136px;
+        }
+        .cuf-feedElement:focus-within,
+        .slds-feed__item:focus-within,
+        article.slds-post:focus-within,
+        runtime_sales_activities-activity-timeline-item:focus-within {
+          content-visibility: visible !important;
+          contain: none !important;
+        }
+        /* Style recalculation boundary isolation on record detail sections & related list cards */
+        records-record-layout-section,
+        lst-related-list-single-container,
+        force-related-list-single-container {
+          contain: style;
+        }
+      `);
+    }
+    if (turboCfg.instantUi) {
+      rules.push(`
+        html {
+          scroll-behavior: auto !important;
+        }
+        .slds-dropdown,
+        .slds-popover,
+        .slds-modal,
+        .slds-modal__container,
+        .slds-backdrop,
+        .slds-notify,
+        .slds-tabs_default__item,
+        .slds-tabs_scoped__item,
+        .slds-sub-tabs__item,
+        li.tabItem,
+        .tabHeader,
+        .slds-button,
+        button,
+        a,
+        input,
+        textarea,
+        select,
+        .slds-combobox__input,
+        .slds-accordion__content,
+        .slds-section__content,
+        .slds-is-open,
+        .uiPanel,
+        .forceHoverPanel {
+          transition-duration: 0ms !important;
+          transition-delay: 0ms !important;
+        }
+        .slds-modal,
+        .slds-modal__container,
+        .slds-backdrop,
+        .slds-popover,
+        .slds-dropdown,
+        .uiPanel {
+          animation-duration: 0ms !important;
+          animation-delay: 0ms !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
+        }
+        /* Eliminate continuous 60fps GPU compositing from background skeleton stencils */
+        .forcePlaceholder,
+        .forcePlaceholder *,
+        .stencil,
+        .stencil *,
+        .slds-stencil,
+        .slds-stencil *,
+        .loading-stencil,
+        .loading-stencil *,
+        [class*="PreviewStencil"] * {
+          animation: none !important;
+          transition: none !important;
+        }
+      `);
+    }
+    if (turboCfg.idleGovernor && !isChildFrame) {
+      rules.push(`
+        [data-sfe-turbo-inactive="true"] *,
+        [role="tabpanel"][aria-hidden="true"]:not(.oneUtilityBarPanel) *,
+        .slds-hide * {
+          animation-play-state: paused !important;
+        }
+        [data-sfe-turbo-inactive="true"] iframe {
+          visibility: hidden !important;
+          pointer-events: none !important;
+        }
+      `);
+    }
+    return rules.join('\n');
+  }
+
+  function generateTurboShadowCSS(turboCfg) {
+    const rules = [];
+    if (turboCfg.instantUi) {
+      rules.push(`
+        .slds-dropdown,
+        .slds-popover,
+        .slds-modal,
+        .slds-modal__container,
+        .slds-backdrop,
+        .slds-button,
+        button,
+        a,
+        input,
+        textarea,
+        select,
+        .slds-combobox__input,
+        .slds-accordion__content,
+        .slds-section__content {
+          transition-duration: 0ms !important;
+          transition-delay: 0ms !important;
+        }
+        .slds-dropdown,
+        .slds-popover,
+        .slds-modal,
+        .slds-modal__container,
+        .slds-backdrop {
+          animation-duration: 0ms !important;
+          animation-delay: 0ms !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
+        }
+        .stencil,
+        .stencil *,
+        .slds-stencil,
+        .slds-stencil * {
+          animation: none !important;
+          transition: none !important;
+        }
+      `);
+    }
+    if (turboCfg.workspaceContainment) {
+      rules.push(`
+        [role="tabpanel"][aria-hidden="true"],
+        .slds-tabs_default__content.slds-hide,
+        .slds-tabs_scoped__content.slds-hide {
+          contain: layout style paint !important;
+        }
+      `);
+    }
+    return rules.join('\n');
+  }
+
+  function getSharedTurboShadowSheet() {
+    if (sfeShadowTurboSheet) return sfeShadowTurboSheet;
+    try {
+      if (typeof CSSStyleSheet === 'function' && 'replaceSync' in CSSStyleSheet.prototype) {
+        sfeShadowTurboSheet = new CSSStyleSheet();
+        return sfeShadowTurboSheet;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function attachTurboShadowSheetToRoot(shadowRoot) {
+    if (!shadowRoot || shadowRoot.adoptedStyleSheets === undefined) return;
+    const sheet = getSharedTurboShadowSheet();
+    if (!sheet) return;
+    try {
+      if (!adoptedTurboShadowRoots.has(shadowRoot) || !shadowRoot.adoptedStyleSheets.includes(sheet)) {
+        shadowRoot.adoptedStyleSheets = [...shadowRoot.adoptedStyleSheets, sheet];
+        adoptedTurboShadowRoots.add(shadowRoot);
+      }
+    } catch (_) {}
+  }
+
+  function syncTurboToShadowRoot(shadowRoot, settings) {
+    if (!shadowRoot || shadowRoot.adoptedStyleSheets === undefined) return;
+    const s = settings || getEnhancerSettings();
+    if (!s || !s.modules || s.modules.turboMode !== true) return;
+    const t = normalizeTurboSettings(s.turbo);
+    const sig = `${t.workspaceContainment ? 1 : 0}|${t.instantUi ? 1 : 0}`;
+    const sheet = getSharedTurboShadowSheet();
+    if (sheet && sfeShadowTurboSig !== sig) {
+      try {
+        sheet.replaceSync(generateTurboShadowCSS(t));
+        sfeShadowTurboSig = sig;
+      } catch (_) {}
+    }
+    attachTurboShadowSheetToRoot(shadowRoot);
+  }
+
+  function syncTurboToAllShadowRoots(settings) {
+    const enabled = Boolean(settings && settings.modules && settings.modules.turboMode === true);
+    const sheet = getSharedTurboShadowSheet();
+    if (!enabled) {
+      if (sheet && sfeShadowTurboSig !== '') {
+        try {
+          sheet.replaceSync('');
+          sfeShadowTurboSig = '';
+        } catch (_) {}
+      }
+      return;
+    }
+    const t = normalizeTurboSettings(settings.turbo);
+    const sig = `${t.workspaceContainment ? 1 : 0}|${t.instantUi ? 1 : 0}`;
+    if (sheet && sfeShadowTurboSig !== sig) {
+      try {
+        sheet.replaceSync(generateTurboShadowCSS(t));
+        sfeShadowTurboSig = sig;
+      } catch (_) {}
+    }
+    if (!hasScannedInitialNativeShadows && document.body) {
+      hasScannedInitialNativeShadows = true;
+      scanInitialNativeShadows();
+    }
+    for (const sr of nativeShadowRoots) {
+      if (!sr || sr.host?.isConnected === false) {
+        nativeShadowRoots.delete(sr);
+        continue;
+      }
+      attachTurboShadowSheetToRoot(sr);
+    }
+  }
+
+  function syncTurboStyleToIframeDoc(fDoc, settings) {
+    if (!fDoc || (!fDoc.head && !fDoc.documentElement)) return;
+    const enabled = Boolean(settings && settings.modules && settings.modules.turboMode === true);
+    let st = fDoc.getElementById('sfe-iframe-turbo-style');
+    if (!enabled) {
+      if (st) {
+        try { st.remove(); } catch (_) {}
+      }
+      return;
+    }
+    const t = normalizeTurboSettings(settings.turbo);
+    const sig = `${t.instantUi ? 1 : 0}`;
+    const css = generateTurboLightCSS(t, true);
+    if (!css) {
+      if (st) {
+        try { st.remove(); } catch (_) {}
+      }
+      return;
+    }
+    if (!st || st.dataset.sfeTurboSig !== sig || !st.isConnected) {
+      if (!st) {
+        st = fDoc.createElement('style');
+        st.id = 'sfe-iframe-turbo-style';
+        const parent = fDoc.head || fDoc.documentElement;
+        if (parent) {
+          try { parent.appendChild(st); } catch (_) {}
+        }
+      }
+      if (st) {
+        st.dataset.sfeTurboSig = sig;
+        st.textContent = css;
+      }
+    }
+  }
+
+  function syncTurboToSameOriginIframes(settings) {
+    const frames = collectAllIframes(document, []);
+    for (const sr of nativeShadowRoots) {
+      if (sr && sr.host?.isConnected !== false) {
+        collectAllIframes(sr, frames);
+      }
+    }
+    for (let i = 0; i < frames.length; i++) {
+      try {
+        const fDoc = frames[i].contentDocument;
+        if (fDoc && fDoc.documentElement?.dataset?.sfMainWorldLoaded !== 'true') {
+          syncTurboStyleToIframeDoc(fDoc, settings);
+        }
+      } catch (_) {}
+    }
+  }
+
+  function panelContainsProtectedCtiIframe(panel) {
+    if (!panel || !panel.querySelector) return false;
+    try {
+      if (panel.closest && panel.closest('.oneUtilityBar, .oneUtilityBarPanel, [class*="utilityBar" i]')) {
+        return true;
+      }
+      return Boolean(panel.querySelector(CTI_IFRAME_SELECTOR));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function syncTurboWorkspaces() {
+    if (!isTopWindow) return;
+    if (!turboWorkspaceContainmentActive) {
+      document.querySelectorAll('[data-sfe-turbo-inactive]').forEach((el) => {
+        el.removeAttribute('data-sfe-turbo-inactive');
+      });
+      return;
+    }
+    try {
+      // Group 1: .oneWorkspace panels inside Console Workspace Manager
+      const wsContainers = document.querySelectorAll('.navexWorkspaceManager, .oneWorkspaceManager');
+      wsContainers.forEach((mgr) => {
+        const panels = Array.from(mgr.querySelectorAll(':scope > .oneWorkspace, :scope > div > .oneWorkspace'));
+        if (panels.length <= 1) {
+          panels.forEach((p) => p.removeAttribute('data-sfe-turbo-inactive'));
+          return;
+        }
+        const hasExplicitActive = panels.some(
+          (p) => p.classList.contains('active') || p.classList.contains('slds-is-active')
+        );
+        for (let i = 0; i < panels.length; i++) {
+          const panel = panels[i];
+          const isExplicitlyHidden =
+            panel.getAttribute('aria-hidden') === 'true' ||
+            panel.classList.contains('slds-hide') ||
+            panel.classList.contains('hidden') ||
+            (hasExplicitActive && !panel.classList.contains('active') && !panel.classList.contains('slds-is-active'));
+
+          if (isExplicitlyHidden && !panelContainsProtectedCtiIframe(panel)) {
+            if (panel.getAttribute('data-sfe-turbo-inactive') !== 'true') {
+              panel.setAttribute('data-sfe-turbo-inactive', 'true');
+            }
+          } else if (panel.hasAttribute('data-sfe-turbo-inactive')) {
+            panel.removeAttribute('data-sfe-turbo-inactive');
+          }
+        }
+      });
+
+      // Group 2: Console subtab / workspace section.tabContent panels
+      const tabsets = document.querySelectorAll('.wsTabset, .navexWorkspace');
+      tabsets.forEach((ts) => {
+        const sections = Array.from(ts.querySelectorAll(':scope > section.tabContent'));
+        if (sections.length <= 1) {
+          sections.forEach((s) => s.removeAttribute('data-sfe-turbo-inactive'));
+          return;
+        }
+        const hasExplicitActive = sections.some(
+          (s) => s.classList.contains('active') || s.classList.contains('slds-is-active')
+        );
+        for (let i = 0; i < sections.length; i++) {
+          const sec = sections[i];
+          const isExplicitlyHidden =
+            sec.getAttribute('aria-hidden') === 'true' ||
+            sec.classList.contains('slds-hide') ||
+            sec.classList.contains('hidden') ||
+            (hasExplicitActive && !sec.classList.contains('active') && !sec.classList.contains('slds-is-active'));
+
+          if (isExplicitlyHidden && !panelContainsProtectedCtiIframe(sec)) {
+            if (sec.getAttribute('data-sfe-turbo-inactive') !== 'true') {
+              sec.setAttribute('data-sfe-turbo-inactive', 'true');
+            }
+          } else if (sec.hasAttribute('data-sfe-turbo-inactive')) {
+            sec.removeAttribute('data-sfe-turbo-inactive');
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  function scheduleTurboWorkspaceSync() {
+    if (!isTopWindow || !turboWorkspaceContainmentActive || turboWorkspaceSyncScheduled) return;
+    turboWorkspaceSyncScheduled = true;
+    requestAnimationFrame(() => {
+      turboWorkspaceSyncScheduled = false;
+      syncTurboWorkspaces();
+    });
+  }
+
+  const turboObservedContainers = new WeakSet();
+
+  function attachTurboObserverToWorkspaceContainers() {
+    if (!isTopWindow || !turboWorkspaceContainmentActive) return false;
+    if (!turboWorkspaceObserver && typeof MutationObserver === 'function') {
+      turboWorkspaceObserver = new MutationObserver((mutations) => {
+        if (!turboWorkspaceContainmentActive) return;
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          if (m.type === 'childList' && m.addedNodes && m.addedNodes.length > 0) {
+            attachTurboObserverToWorkspaceContainers();
+          }
+        }
+        scheduleTurboWorkspaceSync();
+      });
+    }
+    if (!turboWorkspaceObserver) return false;
+
+    const containers = document.querySelectorAll(
+      '.navexWorkspaceManager, .oneWorkspaceManager, .wsTabset, .navexWorkspace, .oneWorkspace, section.tabContent'
+    );
+    if (!containers.length) return false;
+
+    containers.forEach((el) => {
+      if (turboObservedContainers.has(el)) return;
+      try {
+        turboObservedContainers.add(el);
+        const isHostMgr =
+          el.classList.contains('navexWorkspaceManager') ||
+          el.classList.contains('oneWorkspaceManager') ||
+          el.classList.contains('wsTabset') ||
+          el.classList.contains('navexWorkspace');
+        turboWorkspaceObserver.observe(el, {
+          attributes: true,
+          attributeFilter: ['class', 'aria-hidden'],
+          childList: isHostMgr,
+          subtree: false
+        });
+      } catch (_) {}
+    });
+    return true;
+  }
+
+  function startTurboWorkspaceContainment() {
+    if (!isTopWindow) return;
+    turboWorkspaceContainmentActive = true;
+    const bound = attachTurboObserverToWorkspaceContainers();
+    syncTurboWorkspaces();
+    if (!bound && !turboWorkspaceBindTimer) {
+      let attempts = 0;
+      turboWorkspaceBindTimer = setInterval(() => {
+        attempts++;
+        if (!turboWorkspaceContainmentActive || attachTurboObserverToWorkspaceContainers() || attempts >= 15) {
+          clearInterval(turboWorkspaceBindTimer);
+          turboWorkspaceBindTimer = null;
+          if (turboWorkspaceContainmentActive) syncTurboWorkspaces();
+        }
+      }, 800);
+    }
+    if (!window._sfeTurboTabClickBound) {
+      window._sfeTurboTabClickBound = true;
+      document.addEventListener(
+        'click',
+        (e) => {
+          if (!turboWorkspaceContainmentActive || !e.target || !e.target.closest) return;
+          if (e.target.closest('li.tabItem, .slds-sub-tabs__item, [role="tab"], .navexConsoleTabContainer')) {
+            scheduleTurboWorkspaceSync();
+            setTimeout( () => {
+              attachTurboObserverToWorkspaceContainers();
+              scheduleTurboWorkspaceSync();
+            }, 90);
+          }
+        },
+        { capture: true, passive: true }
+      );
+    }
+  }
+
+  function stopTurboWorkspaceContainment() {
+    turboWorkspaceContainmentActive = false;
+    if (turboWorkspaceBindTimer) {
+      clearInterval(turboWorkspaceBindTimer);
+      turboWorkspaceBindTimer = null;
+    }
+    if (turboWorkspaceObserver) {
+      try { turboWorkspaceObserver.disconnect(); } catch (_) {}
+      turboWorkspaceObserver = null;
+    }
+    try {
+      document.querySelectorAll('[data-sfe-turbo-inactive]').forEach((el) => {
+        el.removeAttribute('data-sfe-turbo-inactive');
+      });
+    } catch (_) {}
+  }
+
+  function isStandaloneTelemetryEndpoint(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    const lower = rawUrl.toLowerCase();
+    return (
+      lower.includes('/_spe/') ||
+      lower.includes('/o11y/') ||
+      lower.includes('/qa/instrumentation') ||
+      lower.includes('/support/console/instrumentation') ||
+      lower.includes('/visualforce/instrumentation') ||
+      lower.includes('browser-intake-datadoghq.com') ||
+      /\/services\/data\/v[0-9.]+\/instrumentation\b/.test(lower)
+    );
+  }
+
+  function isFireAndForgetTelemetryBeacon(rawUrl, payload) {
+    if (isStandaloneTelemetryEndpoint(rawUrl)) return true;
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    const lower = rawUrl.toLowerCase();
+    if (
+      lower.includes('ui-instrumentation-components-beacon.instrumentationbeacon.senddata') ||
+      lower.includes('aura.tag=ailtn') ||
+      lower.includes('o11y')
+    ) {
+      return true;
+    }
+    if (lower.includes('/aura') && typeof payload === 'string') {
+      return (
+        payload.includes('InstrumentationBeacon') &&
+        !payload.includes('RecordUiController') &&
+        !payload.includes('ListUiController') &&
+        !payload.includes('ApexActionController')
+      );
+    }
+    return false;
+  }
+
+  function isNoisyTelemetryConsoleLog(args) {
+    if (!args || args.length === 0) return false;
+    const first = args[0];
+    if (typeof first === 'string') {
+      if (first === 'O11Y Error' || first.startsWith('ComponentProfiler:')) return true;
+      // Five9 / CTI softphone high-frequency [DEB] JSON debug dumps
+      if (first.length < 96 && first.includes(' [DEB]')) return true;
+      return false;
+    }
+    if (first && typeof first === 'object' && !Array.isArray(first)) {
+      try {
+        for (const k in first) {
+          if (Object.prototype.hasOwnProperty.call(first, k)) {
+            return k.startsWith('InstrumentationResult :') || k.includes('O11yInstrumentationResult');
+          }
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  function installTurboTelemetryHooks() {
+    if (turboTelemetryHooksInstalled) return;
+    turboTelemetryHooksInstalled = true;
+
+    // 1. navigator.sendBeacon (100% fire-and-forget telemetry)
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const origBeacon = navigator.sendBeacon.bind(navigator);
+        navigator.sendBeacon = function (url, data) {
+          if (turboTelemetryActive && isFireAndForgetTelemetryBeacon(String(url || ''), data)) {
+            return true;
+          }
+          return origBeacon(url, data);
+        };
+      }
+    } catch (_) {}
+
+    // 2. Standalone non-Aura telemetry fetch endpoints (never alters stateful /aura?r= AuraClientService queues)
+    try {
+      const prevFetch = window.fetch;
+      if (typeof prevFetch === 'function') {
+        window.fetch = function (input, init) {
+          if (turboTelemetryActive) {
+            const urlStr = typeof input === 'string' ? input : (input && input.url ? String(input.url) : '');
+            if (isStandaloneTelemetryEndpoint(urlStr)) {
+              return Promise.resolve(
+                new Response('{}', {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' }
+                })
+              );
+            }
+          }
+          return prevFetch.apply(this, arguments);
+        };
+      }
+    } catch (_) {}
+
+    // 3. Standalone non-Aura telemetry XHR endpoints
+    try {
+      const origOpen = XMLHttpRequest.prototype.open;
+      const origSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function (method, url) {
+        this._sfeStandaloneTelemetry = Boolean(turboTelemetryActive && isStandaloneTelemetryEndpoint(String(url || '')));
+        return origOpen.apply(this, arguments);
+      };
+      XMLHttpRequest.prototype.send = function () {
+        if (turboTelemetryActive && this._sfeStandaloneTelemetry) {
+          const xhr = this;
+          setTimeout(() => {
+            try {
+              Object.defineProperty(xhr, 'readyState', { value: 4, configurable: true });
+              Object.defineProperty(xhr, 'status', { value: 200, configurable: true });
+              Object.defineProperty(xhr, 'responseText', { value: '{}', configurable: true });
+              Object.defineProperty(xhr, 'response', { value: '{}', configurable: true });
+              xhr.dispatchEvent(new Event('readystatechange'));
+              xhr.dispatchEvent(new Event('load'));
+              xhr.dispatchEvent(new Event('loadend'));
+            } catch (_) {}
+          }, 0);
+          return;
+        }
+        return origSend.apply(this, arguments);
+      };
+    } catch (_) {}
+
+    // 4. Console Flood Guard for multi-kilobyte background O11Y / CTI [DEB] JSON dumps
+    try {
+      for (const method of ['debug', 'log', 'info']) {
+        const origFn = console[method];
+        if (typeof origFn === 'function') {
+          console[method] = function () {
+            if (turboTelemetryActive && isNoisyTelemetryConsoleLog(arguments)) {
+              return;
+            }
+            return origFn.apply(this, arguments);
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
+  function applyTurboSettings(rawSettings) {
+    const s = rawSettings || getEnhancerSettings();
+    const preloadTurbo = document.getElementById('sf-preload-turbo-style');
+    const enabled = Boolean(s && s.modules && s.modules.turboMode === true);
+    const t = normalizeTurboSettings(s && s.turbo);
+    const sig = enabled
+      ? `on|${t.workspaceContainment ? 1 : 0}|${t.instantUi ? 1 : 0}|${t.blockTelemetry ? 1 : 0}|${t.idleGovernor ? 1 : 0}`
+      : 'off';
+
+    if (document.documentElement && document.documentElement.dataset) {
+      if (enabled) {
+        document.documentElement.dataset.sfeTurbo = 'true';
+      } else {
+        delete document.documentElement.dataset.sfeTurbo;
+      }
+    }
+
+    if (sig !== lastAppliedTurboSig) {
+      lastAppliedTurboSig = sig;
+      if (enabled) {
+        const css = generateTurboLightCSS(t, !isTopWindow);
+        if (css) {
+          const st = ensureHeadStyleElement('sfe-turbo-style');
+          st.textContent = css;
+        } else {
+          const st = document.getElementById('sfe-turbo-style');
+          if (st) st.remove();
+        }
+      } else {
+        const st = document.getElementById('sfe-turbo-style');
+        if (st) st.remove();
+      }
+      if (preloadTurbo) preloadTurbo.remove();
+
+      syncTurboToAllShadowRoots(s);
+      if (isTopWindow) {
+        syncTurboToSameOriginIframes(s);
+      }
+    } else if (preloadTurbo) {
+      preloadTurbo.remove();
+    }
+
+    // Sub-pillar: Active Console Workspace Containment & Idle Governor
+    if (isTopWindow) {
+      if (enabled && (t.workspaceContainment || t.idleGovernor)) {
+        startTurboWorkspaceContainment();
+      } else if (turboWorkspaceContainmentActive) {
+        stopTurboWorkspaceContainment();
+      }
+    }
+
+    // Sub-pillar: Telemetry & Debug Log Flood Short-Circuit
+    if (enabled && t.blockTelemetry) {
+      installTurboTelemetryHooks();
+      turboTelemetryActive = true;
+    } else {
+      turboTelemetryActive = false;
     }
   }
 
@@ -10243,9 +11005,15 @@
       );
     }
 
+    let quickViewsHasInjectedDom = false;
+    let quickViewsInteractionUntil = 0;
+
     function checkAndInjectQuickViews() {
+      if (!isTopWindow) return;
       const _settings = getEnhancerSettings();
       if (_settings.modules && _settings.modules.quickViews === false) {
+        if (!quickViewsHasInjectedDom) return;
+        quickViewsHasInjectedDom = false;
         const existingWrapper = document.querySelector('.sf-quick-views-wrapper');
         if (existingWrapper) existingWrapper.remove();
         document.querySelectorAll('.sf-native-bookmark-btn').forEach((btn) => btn.remove());
@@ -10266,6 +11034,8 @@
       }
       const ctx = findListViewDropdownContext();
       if (!ctx || !ctx.objectName) return;
+
+      quickViewsHasInjectedDom = true;
 
       const { popover, listContainer, itemWrapper, headerEl, objectName } = ctx;
       if (popover) {
@@ -10379,75 +11149,151 @@
       }, delay);
     }
 
-    dropdownObserver = new MutationObserver((mutations) => {
-      if (isInternalDOMUpdate || activeTabDragState || isInternalWorkspaceCall) return;
+    let pendingQvMutation = false;
+    let pendingHeaderMutation = false;
+    let pendingIframeMutation = false;
 
-      let hasRelevantAddedNode = false;
-      const addedNodesToAudit = [];
-      for (let i = 0; i < mutations.length; i++) {
-        const m = mutations[i];
-        const added = m.addedNodes;
-        for (let j = 0; j < added.length; j++) {
-          const n = added[j];
-          if (n.nodeType !== 1) continue;
-          if (n.classList?.contains('sf-native-bookmark-btn') || n.closest?.('.sf-quick-views-wrapper')) {
-            continue;
+    function isHeaderRelatedNode(node) {
+      if (!node || node.nodeType !== 1) return false;
+      const cls = typeof node.className === 'string' ? node.className : '';
+      if (
+        cls.includes('oneConsoleNav') ||
+        cls.includes('navexConsoleNav') ||
+        cls.includes('appNavItems') ||
+        cls.includes('slds-context-bar') ||
+        cls.includes('tabsetHeader') ||
+        cls.includes('tabBarItems') ||
+        cls.includes('pinnedItems')
+      ) {
+        return true;
+      }
+      return Boolean(
+        node.closest &&
+        node.closest('.oneConsoleNav, .navexConsoleNav, .tabsetHeader.slds-context-bar, .slds-context-bar.slds-context-bar_tabs')
+      );
+    }
+
+    function isListViewMutationNode(node) {
+      if (!node || node.nodeType !== 1) return false;
+      const tag = (node.tagName || '').toLowerCase();
+      if (
+        tag.includes('list-view') ||
+        tag.includes('object-home') ||
+        tag.includes('combobox') ||
+        tag.includes('listbox')
+      ) {
+        return true;
+      }
+      const cls = typeof node.className === 'string' ? node.className.toLowerCase() : '';
+      if (
+        cls.includes('slds-dropdown') ||
+        cls.includes('slds-listbox') ||
+        cls.includes('listviewpicker')
+      ) {
+        return true;
+      }
+      const role = node.getAttribute ? node.getAttribute('role') : '';
+      if (role === 'listbox' || role === 'option') return true;
+      if (node.closest && node.closest('lst-list-view-picker, force-list-view-picker, lst-object-home, force-object-home')) {
+        return true;
+      }
+      return Boolean(
+        node.childElementCount > 0 &&
+        node.querySelector &&
+        node.querySelector('lst-list-view-picker, force-list-view-picker, .forceListViewPicker')
+      );
+    }
+
+    if (isTopWindow) {
+      dropdownObserver = new MutationObserver((mutations) => {
+        if (isInternalDOMUpdate || activeTabDragState || isInternalWorkspaceCall) return;
+
+        const qvActiveWindow = Date.now() < quickViewsInteractionUntil;
+
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          const added = m.addedNodes;
+          if (!added || added.length === 0) continue;
+
+          if (!pendingHeaderMutation && m.target && isHeaderRelatedNode(m.target)) {
+            pendingHeaderMutation = true;
           }
-          hasRelevantAddedNode = true;
-          addedNodesToAudit.push(n);
+          if (!pendingQvMutation && (qvActiveWindow || (m.target && isListViewMutationNode(m.target)))) {
+            pendingQvMutation = true;
+          }
+
+          for (let j = 0; j < added.length; j++) {
+            const n = added[j];
+            if (n.nodeType !== 1) continue;
+            if (n.classList?.contains('sf-native-bookmark-btn') || n.closest?.('.sf-quick-views-wrapper')) {
+              continue;
+            }
+            if (!pendingIframeMutation) {
+              if (n.tagName === 'IFRAME' || (n.childElementCount > 0 && n.querySelector && n.querySelector('iframe'))) {
+                pendingIframeMutation = true;
+              }
+            }
+            if (!pendingHeaderMutation && isHeaderRelatedNode(n)) {
+              pendingHeaderMutation = true;
+            }
+            if (!pendingQvMutation && (qvActiveWindow || isListViewMutationNode(n))) {
+              pendingQvMutation = true;
+            }
+          }
+        }
+
+        if (!pendingQvMutation && !pendingHeaderMutation && !pendingIframeMutation) return;
+        if (checkScheduled) return;
+        checkScheduled = true;
+        requestAnimationFrame(() => {
+          checkScheduled = false;
+          const runQv = pendingQvMutation;
+          const runHeader = pendingHeaderMutation;
+          const runIframe = pendingIframeMutation;
+          pendingQvMutation = false;
+          pendingHeaderMutation = false;
+          pendingIframeMutation = false;
+
+          if (activeTabDragState || isInternalWorkspaceCall || isInternalDOMUpdate) return;
+          if (runQv) {
+            checkAndInjectQuickViews();
+          }
+          if (runHeader) {
+            syncHomeIconNavContext();
+          }
+          if (runIframe) {
+            const _s = getEnhancerSettings();
+            const _activeTheme = (window.SFEThemes || SFEThemes)?.resolveActiveTheme(_s);
+            if (_activeTheme && _activeTheme.isFullPalette) {
+              syncStylesToSameOriginIframes();
+            }
+          }
+        });
+      });
+
+      const targetToObserve = document.documentElement || document.body;
+      if (targetToObserve) {
+        try {
+          dropdownObserver.observe(targetToObserve, { childList: true, subtree: true });
+        } catch (_) {}
+      }
+      if (typeof trackedShadowRoots !== 'undefined') {
+        pruneTrackedShadowRoots();
+        for (const sr of trackedShadowRoots) {
+          observeShadowRoot(sr);
         }
       }
-      if (!hasRelevantAddedNode) return;
-
-      for (let i = 0; i < addedNodesToAudit.length; i++) {
-        queueContrastAuditRoot(addedNodesToAudit[i]);
-      }
-
-      if (checkScheduled) return;
-      checkScheduled = true;
-      requestAnimationFrame(() => {
-        checkScheduled = false;
-        if (activeTabDragState || isInternalWorkspaceCall || isInternalDOMUpdate) return;
-        if (isTopWindow) {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+          if (typeof trackedShadowRoots !== 'undefined') {
+            pruneTrackedShadowRoots();
+            for (const sr of trackedShadowRoots) {
+              observeShadowRoot(sr);
+            }
+          }
           checkAndInjectQuickViews();
-          syncHomeIconNavContext();
-        }
-        const _s = getEnhancerSettings();
-        const _activeTheme = (window.SFEThemes || SFEThemes)?.resolveActiveTheme(_s);
-        if (_activeTheme && _activeTheme.isFullPalette) {
-          syncStylesToSameOriginIframes();
-        }
-      });
-    });
-
-    const targetToObserve = document.documentElement || document.body;
-    if (targetToObserve) {
-      try {
-        dropdownObserver.observe(targetToObserve, { childList: true, subtree: true });
-      } catch (_) {}
-    }
-    if (typeof trackedShadowRoots !== 'undefined') {
-      pruneTrackedShadowRoots();
-      for (const sr of trackedShadowRoots) {
-        observeShadowRoot(sr);
+        });
       }
-    }
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => {
-        const bodyTarget = document.body || document.documentElement;
-        if (bodyTarget) {
-          try {
-            dropdownObserver.observe(bodyTarget, { childList: true, subtree: true });
-          } catch (_) {}
-        }
-        if (typeof trackedShadowRoots !== 'undefined') {
-          pruneTrackedShadowRoots();
-          for (const sr of trackedShadowRoots) {
-            observeShadowRoot(sr);
-          }
-        }
-        checkAndInjectQuickViews();
-      });
     }
 
     function isListViewOrSearchInteraction(e) {
@@ -10487,34 +11333,38 @@
       return null;
     }
 
-    // Targeted click & focus handlers (only run when interacting with list view pickers)
-    window.addEventListener(
-      'click',
-      (e) => {
-        if (activeTabDragState) return;
-        const interactionType = isListViewOrSearchInteraction(e);
-        if (interactionType === 'listview') {
-          scheduleQuickViewsCheck(40);
-          setTimeout(() => scheduleQuickViewsCheck(10), 180);
-        }
-      },
-      true
-    );
+    // Targeted click & focus handlers (only run when interacting with list view pickers in top window)
+    if (isTopWindow) {
+      window.addEventListener(
+        'click',
+        (e) => {
+          if (activeTabDragState) return;
+          const interactionType = isListViewOrSearchInteraction(e);
+          if (interactionType === 'listview') {
+            quickViewsInteractionUntil = Date.now() + 1800;
+            scheduleQuickViewsCheck(40);
+            setTimeout(() => scheduleQuickViewsCheck(10), 180);
+          }
+        },
+        true
+      );
 
-    window.addEventListener(
-      'focusin',
-      (e) => {
-        if (activeTabDragState) return;
-        const interactionType = isListViewOrSearchInteraction(e);
-        if (interactionType === 'listview') {
-          scheduleQuickViewsCheck(40);
-          setTimeout(() => scheduleQuickViewsCheck(10), 180);
-        }
-      },
-      true
-    );
+      window.addEventListener(
+        'focusin',
+        (e) => {
+          if (activeTabDragState) return;
+          const interactionType = isListViewOrSearchInteraction(e);
+          if (interactionType === 'listview') {
+            quickViewsInteractionUntil = Date.now() + 1800;
+            scheduleQuickViewsCheck(40);
+            setTimeout(() => scheduleQuickViewsCheck(10), 180);
+          }
+        },
+        true
+      );
 
-    setupRenameModalListener();
+      setupRenameModalListener();
+    }
 
     // Listen for actions from extension popup / content script
     window.addEventListener('message', (event) => {
@@ -10547,6 +11397,9 @@
             }
           } catch (_) {}
 
+          if (typeof applyTurboSettings === 'function') {
+            applyTurboSettings(s);
+          }
           scheduleAppearanceSettings(s);
 
           // Only re-scan Quick Views if Quick Views state changed or a Quick Views list is currently open
@@ -10573,7 +11426,7 @@
     applyAppearanceSettings(getEnhancerSettings());
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => {
-        for (const id of ['sf-theme-rules-style', 'sf-custom-appearance-style', 'sf-iframe-theme-style', 'sf-loading-appearance-style']) {
+        for (const id of ['sf-theme-rules-style', 'sf-custom-appearance-style', 'sf-iframe-theme-style', 'sf-loading-appearance-style', 'sfe-turbo-style']) {
           const st = document.getElementById(id);
           if (st && document.head && st.parentNode !== document.head) {
             document.head.appendChild(st);
@@ -10586,6 +11439,9 @@
     // Request fresh settings from extension storage in case localStorage was not primed
     window.postMessage({ __sfEnhancerAction: 'requestSettings', __sfAppearanceAction: 'requestSettings' }, '*');
 
+    let cachedNativeTabIconColor = '';
+    let homeIconWasApplied = false;
+
     function getTabIconColor() {
       try {
         const s = getEnhancerSettings();
@@ -10594,6 +11450,8 @@
           return activeTheme.textMuted || '#757575';
         }
       } catch (_) {}
+
+      if (cachedNativeTabIconColor) return cachedNativeTabIconColor;
 
       try {
         const otherTabs = document.querySelectorAll(
@@ -10615,6 +11473,7 @@
             const col = cs.fill || cs.color;
             if (col && col !== 'none' && col !== 'transparent' && col !== 'rgba(0, 0, 0, 0)' &&
                 col !== 'rgb(0, 0, 0)' && col !== 'rgb(24, 24, 24)' && col !== '#000000' && col !== '#181818') {
+              cachedNativeTabIconColor = col;
               return col;
             }
           }
@@ -10624,6 +11483,7 @@
           const col = window.getComputedStyle(navMenuSvg).fill;
           if (col && col !== 'none' && col !== 'transparent' && col !== 'rgba(0, 0, 0, 0)' &&
               col !== 'rgb(0, 0, 0)' && col !== 'rgb(24, 24, 24)') {
+            cachedNativeTabIconColor = col;
             return col;
           }
         }
@@ -10632,6 +11492,7 @@
           if (text) {
             const cs = window.getComputedStyle(text);
             if (cs.color && cs.color !== 'rgb(0, 0, 0)' && cs.color !== 'rgb(24, 24, 24)' && cs.color !== '#000000' && cs.color !== '#181818') {
+              cachedNativeTabIconColor = cs.color;
               return cs.color;
             }
           }
@@ -10662,9 +11523,19 @@
     }
 
     function syncHomeIconNavContext() {
+      if (!isTopWindow) return;
       try {
         const s = getEnhancerSettings();
         const shouldHide = (s.modules && s.modules.subtabs !== false) && !!(s.hideAppName || s.subtabs?.hideAppName);
+        if (!shouldHide && !homeIconWasApplied) {
+          try {
+            if (document.documentElement) {
+              document.documentElement.style.removeProperty('--sf-tab-icon-color');
+            }
+          } catch (_) {}
+          return;
+        }
+        homeIconWasApplied = shouldHide;
         const candidates = findHomeCandidateElements();
         const tabIconColor = getTabIconColor();
 
@@ -10948,25 +11819,31 @@
       } catch (_) {}
     }
 
-    // Initial page load context sync
+    // Initial page load context sync (top window only)
     function syncPageContextPeriodically() {
+      if (!isTopWindow) return;
       try {
         syncHomeIconNavContext();
         const objectName = getCurrentObjectName();
         if (objectName) {
           syncAndReconcileQuickViews(objectName, null, []);
         }
+        if (typeof scheduleModDomScan === 'function' && getActiveInspectorMods().length > 0) {
+          scheduleModDomScan(60);
+        }
       } catch (_) {}
     }
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', syncPageContextPeriodically);
-    } else {
-      syncPageContextPeriodically();
+    if (isTopWindow) {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', syncPageContextPeriodically);
+      } else {
+        syncPageContextPeriodically();
+      }
+      window.addEventListener('popstate', syncPageContextPeriodically);
+      setTimeout(syncPageContextPeriodically, 600);
+      setTimeout(syncPageContextPeriodically, 1800);
     }
-    window.addEventListener('popstate', syncPageContextPeriodically);
-    setTimeout(syncPageContextPeriodically, 600);
-    setTimeout(syncPageContextPeriodically, 1800);
 
     // =========================================================================
     // COMPOSABLE DECLARATIVE PLUGIN ENGINE v2 (.sfe.json, schemaVersion: 2)
@@ -11025,9 +11902,18 @@
     const SFE_DEFAULT_ICON_SVG =
       'M832 160H168c-40 0-72 32-72 72v536c0 40 32 72 72 72h664c40 0 72-32 72-72V232c0-40-32-72-72-72zM300 320h400c18 0 32 14 32 32s-14 32-32 32H300c-18 0-32-14-32-32s14-32 32-32zm0 148h400c18 0 32 14 32 32s-14 32-32 32H300c-18 0-32-14-32-32s14-32 32-32zm0 148h260c18 0 32 14 32 32s-14 32-32 32H300c-18 0-32-14-32-32s14-32 32-32z';
 
+    let hadActiveInspectorMods = false;
+
+    function hasConfiguredInspectorMods() {
+      if (!isTopWindow) return false;
+      const s = cachedSettings || getEnhancerSettings();
+      const mods = s && s.inspectorMods && Array.isArray(s.inspectorMods.mods) ? s.inspectorMods.mods : null;
+      return Boolean(mods && mods.some((m) => m && m.enabled !== false && m.schemaVersion === 2));
+    }
+
     function extractModAuraAuthFromBody(rawBody) {
-      if (typeof rawBody !== 'string') return;
-      if (rawBody.includes('aura.token=')) {
+      if (typeof rawBody !== 'string' || !hasConfiguredInspectorMods()) return;
+      if ((!modAuraCapture.token || !modAuraCapture.context) && rawBody.includes('aura.token=')) {
         try {
           const params = new URLSearchParams(rawBody);
           const t = params.get('aura.token');
@@ -12709,15 +13595,14 @@
     // -------------------------------------------------------------------------
     // Shadow DOM Mounting, Cross-Object Resolution & Lifecycle
     // -------------------------------------------------------------------------
-    function walkModShadowRoots(root, visitor, visited = new WeakSet()) {
-      if (!root || visited.has(root)) return;
-      visited.add(root);
-      visitor(root);
-      if (!root.querySelectorAll) return;
-      const all = root.querySelectorAll('*');
-      for (const el of all) {
-        const sr = el.shadowRoot || el._sfShadowRoot;
-        if (sr) walkModShadowRoots(sr, visitor, visited);
+    // Visit document + nativeShadowRoots in O(k) (~12 roots) without crawling 2,000+ Synthetic ShadowRoots
+    // (LWC Synthetic Shadow DOM children live directly in Light DOM and are matched by document.querySelectorAll).
+    function forEachModRoot(visitor) {
+      visitor(document);
+      for (const sr of nativeShadowRoots) {
+        if (sr && sr.host?.isConnected !== false) {
+          visitor(sr);
+        }
       }
     }
 
@@ -12826,7 +13711,7 @@
       }
       modMountedByUid.clear();
       modVisibleRightPaneCards.clear();
-      walkModShadowRoots(document, (root) => {
+      forEachModRoot((root) => {
         if (!root.querySelectorAll) return;
         root
           .querySelectorAll('.sfe-mod-hover-box, .sfe-mod-highlights-bar, .sfe-mod-banner, .sfe-mod-rightpane-card')
@@ -13459,10 +14344,13 @@
       }, delayMs);
     }
 
-    function refreshInspectorMods() {
+    function refreshInspectorMods({ forceCleanup = false } = {}) {
       if (!isTopWindow || !document.body) return;
+      if (document.hidden && !forceCleanup) return;
       const activeMods = getActiveInspectorMods();
       if (!activeMods.length) {
+        if (!hadActiveInspectorMods && !forceCleanup) return;
+        hadActiveInspectorMods = false;
         clearAllModInjectedNodes();
         if (document.documentElement) {
           for (const attr of Array.from(document.documentElement.attributes)) {
@@ -13473,6 +14361,8 @@
         }
         return;
       }
+
+      hadActiveInspectorMods = true;
 
       // Mark active plugin prefixes so standalone userscripts yield and never duplicate cards
       ensureModGlobalStyles();
@@ -13492,15 +14382,22 @@
       for (const mod of activeMods) {
         runInspectorModOnHoverPanels(mod);
       }
-      walkModShadowRoots(document, (root) => {
+      forEachModRoot((root) => {
         for (const mod of activeMods) {
           runInspectorModOnRoot(mod, root);
         }
       });
     }
 
-    setInterval(refreshInspectorMods, 850);
-    setTimeout(refreshInspectorMods, 400);
+    if (isTopWindow) {
+      setInterval(refreshInspectorMods, 2200);
+      setTimeout(refreshInspectorMods, 400);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && hasConfiguredInspectorMods()) {
+          scheduleModDomScan(80);
+        }
+      });
+    }
 
-  console.log('[Salesforce Enhancer v1.5.4] Ready: Modular shortcuts, Quick Views, composable .sfe.json plugins, unified themes & loading animations.');
+  console.log('[Salesforce Enhancer v1.6.0] Ready: Modular shortcuts, Quick Views, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
 })();
