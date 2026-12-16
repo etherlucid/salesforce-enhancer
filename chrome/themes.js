@@ -724,13 +724,49 @@
           border-top: none !important;
           border-bottom: none !important;
         }
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.active::before {
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.pinnedItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.pinnedItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.tabBarItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.pinnedItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.pinnedItems > li.tabItem.active::before {
           background-color: var(--sfe-accent) !important;
           height: 2px !important;
           top: 0 !important;
+        }
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::before,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::after,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::before,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::after,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.tabBarItems > li.tabItem::before,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.tabBarItems > li.tabItem::after,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.pinnedItems > li.tabItem::before,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.pinnedItems > li.tabItem::after {
+          display: none !important;
+          content: none !important;
+          background-color: transparent !important;
+        }
+        .oneConsoleNav > .appNavItems,
+        .navexConsoleNav > .appNavItems {
+          position: relative !important;
+        }
+        html.sfe-home-tab-active .oneConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active .navexConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active .sf-home-unified-tab::before,
+        html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher::before,
+        html.sfe-home-tab-active .slds-context-bar_tabs .slds-context-bar__object-switcher::before {
+          content: "" !important;
+          display: block !important;
+          position: absolute !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          height: 2px !important;
+          background-color: var(--sfe-accent) !important;
+          pointer-events: none !important;
+          z-index: 3 !important;
         }
         .subtabContainer,
         .subtabs,
@@ -974,21 +1010,39 @@
         border-color: var(--sfe-border) !important;
       }
 
-      /* Active vs. Inactive Console Tabs & Subtabs */
+      /* Active vs. Inactive Console Tabs, Home Tab & Subtabs */
       .navexConsoleTabContainer li.tabItem,
       .oneConsoleTabContainer li.tabItem,
-      li.slds-sub-tabs__item {
+      li.slds-sub-tabs__item,
+      .oneConsoleNav > .appNavItems,
+      .navexConsoleNav > .appNavItems,
+      .tabsetHeader .slds-context-bar__object-switcher,
+      .slds-context-bar_tabs .slds-context-bar__object-switcher {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text-muted) !important;
         border-color: var(--sfe-border) !important;
       }
-      .navexConsoleTabContainer li.tabItem.slds-is-active,
-      .navexConsoleTabContainer li.tabItem.active,
-      .oneConsoleTabContainer li.tabItem.slds-is-active,
+      html:not(.sfe-home-tab-active) .navexConsoleTabContainer li.tabItem.slds-is-active,
+      html:not(.sfe-home-tab-active) .navexConsoleTabContainer li.tabItem.active,
+      html:not(.sfe-home-tab-active) .oneConsoleTabContainer li.tabItem.slds-is-active,
       li.slds-sub-tabs__item.slds-is-active,
       li.slds-sub-tabs__item.slds-active {
         background-color: var(--sfe-surface) !important;
         color: var(--sfe-text) !important;
+      }
+      html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) li.tabItem,
+      html.sfe-home-tab-active .oneConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) li.tabItem {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text-muted) !important;
+      }
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems,
+      html.sfe-home-tab-active .navexConsoleNav > .appNavItems,
+      html.sfe-home-tab-active .sf-home-unified-tab,
+      html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher,
+      html.sfe-home-tab-active .slds-context-bar_tabs .slds-context-bar__object-switcher {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        --sf-tab-icon-color: var(--sfe-text) !important;
       }
       .navexConsoleTabContainer li.tabItem a,
       .oneConsoleTabContainer li.tabItem a,
@@ -999,7 +1053,16 @@
       .oneConsoleNav .slds-context-bar__label-action,
       .tabsetHeader .slds-context-bar__label-action,
       .oneConsoleNav .selectedListItem a {
+        color: inherit !important;
+      }
+      html.sfe-home-tab-active .oneConsoleNav .selectedListItem a,
+      html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher a,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems svg.sf-home-icon,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems svg.sf-home-icon path,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems .navMenu button svg,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems .navMenu button svg path {
         color: var(--sfe-text) !important;
+        fill: var(--sfe-text) !important;
       }
 
       /* Global Search Button in Header */

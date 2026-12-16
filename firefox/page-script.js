@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Salesforce Enhancer
 // @namespace    https://etherlucid.local/
-// @version      1.6.1
-// @description  Salesforce productivity: subtabs & tab drag-and-drop, Quick Views, Turbo Mode performance acceleration, declarative .sfe.json plugins, unified themes, and custom animations.
+// @version      1.7.0
+// @description  Salesforce productivity: subtabs & tab drag-and-drop, Quick Views, Knowledge Quick Attach, Turbo Mode, declarative .sfe.json plugins, unified themes, and custom animations.
 // @match        https://*.lightning.force.com/*
 // @match        https://*.salesforce.com/*
 // @match        https://*.force.com/*
@@ -744,13 +744,49 @@
           border-top: none !important;
           border-bottom: none !important;
         }
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.active::before {
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.pinnedItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.pinnedItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.tabBarItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.pinnedItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.pinnedItems > li.tabItem.active::before {
           background-color: var(--sfe-accent) !important;
           height: 2px !important;
           top: 0 !important;
+        }
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::before,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::after,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::before,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::after,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.tabBarItems > li.tabItem::before,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.tabBarItems > li.tabItem::after,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.pinnedItems > li.tabItem::before,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.pinnedItems > li.tabItem::after {
+          display: none !important;
+          content: none !important;
+          background-color: transparent !important;
+        }
+        .oneConsoleNav > .appNavItems,
+        .navexConsoleNav > .appNavItems {
+          position: relative !important;
+        }
+        html.sfe-home-tab-active .oneConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active .navexConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active .sf-home-unified-tab::before,
+        html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher::before,
+        html.sfe-home-tab-active .slds-context-bar_tabs .slds-context-bar__object-switcher::before {
+          content: "" !important;
+          display: block !important;
+          position: absolute !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          height: 2px !important;
+          background-color: var(--sfe-accent) !important;
+          pointer-events: none !important;
+          z-index: 3 !important;
         }
         .subtabContainer,
         .subtabs,
@@ -994,21 +1030,39 @@
         border-color: var(--sfe-border) !important;
       }
 
-      /* Active vs. Inactive Console Tabs & Subtabs */
+      /* Active vs. Inactive Console Tabs, Home Tab & Subtabs */
       .navexConsoleTabContainer li.tabItem,
       .oneConsoleTabContainer li.tabItem,
-      li.slds-sub-tabs__item {
+      li.slds-sub-tabs__item,
+      .oneConsoleNav > .appNavItems,
+      .navexConsoleNav > .appNavItems,
+      .tabsetHeader .slds-context-bar__object-switcher,
+      .slds-context-bar_tabs .slds-context-bar__object-switcher {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text-muted) !important;
         border-color: var(--sfe-border) !important;
       }
-      .navexConsoleTabContainer li.tabItem.slds-is-active,
-      .navexConsoleTabContainer li.tabItem.active,
-      .oneConsoleTabContainer li.tabItem.slds-is-active,
+      html:not(.sfe-home-tab-active) .navexConsoleTabContainer li.tabItem.slds-is-active,
+      html:not(.sfe-home-tab-active) .navexConsoleTabContainer li.tabItem.active,
+      html:not(.sfe-home-tab-active) .oneConsoleTabContainer li.tabItem.slds-is-active,
       li.slds-sub-tabs__item.slds-is-active,
       li.slds-sub-tabs__item.slds-active {
         background-color: var(--sfe-surface) !important;
         color: var(--sfe-text) !important;
+      }
+      html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) li.tabItem,
+      html.sfe-home-tab-active .oneConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) li.tabItem {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text-muted) !important;
+      }
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems,
+      html.sfe-home-tab-active .navexConsoleNav > .appNavItems,
+      html.sfe-home-tab-active .sf-home-unified-tab,
+      html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher,
+      html.sfe-home-tab-active .slds-context-bar_tabs .slds-context-bar__object-switcher {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        --sf-tab-icon-color: var(--sfe-text) !important;
       }
       .navexConsoleTabContainer li.tabItem a,
       .oneConsoleTabContainer li.tabItem a,
@@ -1019,7 +1073,16 @@
       .oneConsoleNav .slds-context-bar__label-action,
       .tabsetHeader .slds-context-bar__label-action,
       .oneConsoleNav .selectedListItem a {
+        color: inherit !important;
+      }
+      html.sfe-home-tab-active .oneConsoleNav .selectedListItem a,
+      html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher a,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems svg.sf-home-icon,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems svg.sf-home-icon path,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems .navMenu button svg,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems .navMenu button svg path {
         color: var(--sfe-text) !important;
+        fill: var(--sfe-text) !important;
       }
 
       /* Global Search Button in Header */
@@ -2323,13 +2386,29 @@
     };
   }
 
+  const DEFAULT_KNOWLEDGE_SETTINGS = {
+    enhanceNativeSearch: true,
+    articlePageButton: true
+  };
+
+  function normalizeKnowledgeSettings(rawKb) {
+    if (!rawKb || typeof rawKb !== 'object') {
+      return Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS);
+    }
+    return {
+      enhanceNativeSearch: rawKb.enhanceNativeSearch !== false,
+      articlePageButton: rawKb.articlePageButton !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.6.1',
+    version: '1.7.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      knowledgeQuickAttach: true,
       turboMode: false,
       inspectorMods: false,
       theming: false,
@@ -2340,6 +2419,7 @@
       keybinds: Object.assign({}, DEFAULT_KEYBINDS)
     },
     turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
+    knowledge: Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -2366,6 +2446,7 @@
     const hideAppName = raw.hideAppName !== undefined ? !!raw.hideAppName : (raw.subtabs && raw.subtabs.hideAppName !== undefined ? !!raw.subtabs.hideAppName : false);
     const keybinds = normalizeKeybinds(raw.subtabs && raw.subtabs.keybinds);
     const turbo = normalizeTurboSettings(raw.turbo);
+    const knowledge = normalizeKnowledgeSettings(raw.knowledge);
     const themes = (window.SFEThemes || SFEThemes)
       ? (window.SFEThemes || SFEThemes).normalizeThemesConfig(raw)
       : {
@@ -2375,12 +2456,13 @@
         };
 
     const res = {
-      version: '1.6.1',
+      version: '1.7.0',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
         linkInterceptor: raw.modules ? raw.modules.linkInterceptor !== false : true,
         clipboardFix: raw.modules ? raw.modules.clipboardFix !== false : true,
+        knowledgeQuickAttach: raw.modules ? raw.modules.knowledgeQuickAttach !== false : true,
         turboMode: raw.modules ? raw.modules.turboMode === true : false,
         inspectorMods: raw.modules ? !!raw.modules.inspectorMods : false,
         theming: Boolean(themes.activeThemeId),
@@ -2391,6 +2473,7 @@
         keybinds: keybinds
       },
       turbo,
+      knowledge,
       hideAppName: hideAppName,
       inspectorMods: {
         mods: Array.isArray(raw.inspectorMods && raw.inspectorMods.mods)
@@ -6110,6 +6193,28 @@
     document.addEventListener('pointerdown', ensureDraggableTab, true);
     document.addEventListener('mousedown', ensureDraggableTab, true);
 
+    // Right-click on any Console tab opens its native dropdown menu (Shift+Right-Click keeps browser menu)
+    document.addEventListener(
+      'contextmenu',
+      (e) => {
+        if (e.shiftKey) return;
+        const _modSettings = getEnhancerSettings();
+        if (_modSettings.modules && _modSettings.modules.subtabs === false) return;
+        if (!isConsoleAppActive()) return;
+        const el = getElementFromTarget(e.target);
+        if (!el || !el.closest) return;
+        if (el.closest('.sfe-kb-tab-action')) return;
+        const li = getTabListItem(el);
+        if (!li) return;
+        const triggerBtn = findConsoleTabDropdownButton(li);
+        if (!triggerBtn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        triggerBtn.click();
+      },
+      true
+    );
+
     // Drag start
     document.addEventListener(
       'dragstart',
@@ -6816,14 +6921,14 @@
           height: 14px !important;
         }
 
-        .oneConsoleNav > .appNavItems:hover,
-        .sf-home-unified-tab:hover {
+        html:not(.sfe-home-tab-active) .oneConsoleNav > .appNavItems:hover,
+        html:not(.sfe-home-tab-active) .sf-home-unified-tab:hover {
           background-color: var(--sf-pinned-tab-hover-bg, var(--lwc-brandPrimaryTransparent10, rgba(109, 151, 196, 0.1))) !important;
         }
 
-        .oneConsoleNav > .appNavItems:hover::before,
+        html:not(.sfe-home-tab-active) .oneConsoleNav > .appNavItems:hover::before,
         .oneConsoleNav > .appNavItems:hover::after,
-        .sf-home-unified-tab:hover::before,
+        html:not(.sfe-home-tab-active) .sf-home-unified-tab:hover::before,
         .sf-home-unified-tab:hover::after {
           display: none !important;
           content: none !important;
@@ -6898,7 +7003,7 @@
         }
 
         /* Remove dividers and pseudo-elements between Home link and dropdown arrow */
-        .sf-home-tab-item:not(.selectedListItem)::before,
+        html:not(.sfe-home-tab-active) .sf-home-tab-item:not(.selectedListItem)::before,
         .sf-home-tab-item:not(.selectedListItem)::after,
         .sf-home-tab-link::before,
         .sf-home-tab-link::after,
@@ -7051,9 +7156,9 @@
         }
 
         /* Unified hover state on the fallback tab container */
-        .sf-home-tab-item:not(.selectedListItem):hover,
-        .sf-home-tab-item:not(.selectedListItem):has(> *:hover),
-        .slds-context-bar__object-switcher:not(.selectedListItem):has(> .sf-home-tab-link):hover {
+        html:not(.sfe-home-tab-active) .sf-home-tab-item:not(.selectedListItem):hover,
+        html:not(.sfe-home-tab-active) .sf-home-tab-item:not(.selectedListItem):has(> *:hover),
+        html:not(.sfe-home-tab-active) .slds-context-bar__object-switcher:not(.selectedListItem):has(> .sf-home-tab-link):hover {
           background-color: var(--sf-pinned-tab-hover-bg, var(--lwc-brandPrimaryTransparent10, rgba(109, 151, 196, 0.1))) !important;
         }
 
@@ -11400,6 +11505,9 @@
           if (typeof applyTurboSettings === 'function') {
             applyTurboSettings(s);
           }
+          if (typeof applyKnowledgeQuickAttachSettings === 'function') {
+            applyKnowledgeQuickAttachSettings(s);
+          }
           scheduleAppearanceSettings(s);
 
           // Only re-scan Quick Views if Quick Views state changed or a Quick Views list is currently open
@@ -11522,8 +11630,161 @@
       return Array.from(elements);
     }
 
+    let homeTabClickHint = null;
+
+    function ensureConsoleHomeActiveStyle() {
+      if (!isTopWindow || document.getElementById('sfe-console-home-active-style')) return;
+      const st = document.createElement('style');
+      st.id = 'sfe-console-home-active-style';
+      st.textContent = `
+        .oneConsoleNav > .appNavItems,
+        .navexConsoleNav > .appNavItems {
+          position: relative;
+        }
+        /* Native-theme fallback when custom themes are off: style Home tab as active & clear stale workspace tab highlight */
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .oneConsoleNav > .appNavItems,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleNav > .appNavItems,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .sf-home-unified-tab,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .tabsetHeader .slds-context-bar__object-switcher,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .slds-context-bar_tabs .slds-context-bar__object-switcher {
+          background-color: var(--lwc-colorBackgroundAlt, #ffffff) !important;
+          --sf-tab-icon-color: var(--lwc-colorTextDefault, #181818) !important;
+        }
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .oneConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .sf-home-unified-tab::before,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .tabsetHeader .slds-context-bar__object-switcher::before,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .slds-context-bar_tabs .slds-context-bar__object-switcher::before {
+          content: "" !important;
+          display: block !important;
+          position: absolute !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          height: 3px !important;
+          background-color: var(--sfe-accent, var(--lwc-brandNavigationBarActive, var(--lwc-brandPrimary, #0176d3))) !important;
+          pointer-events: none !important;
+          z-index: 3 !important;
+        }
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem.slds-is-active,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem.active,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem.slds-is-active,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem.active {
+          background-color: transparent !important;
+          font-weight: 400 !important;
+        }
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::before,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::after,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::before,
+        html.sfe-home-tab-active:not([data-sfe-theme-mode]) .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::after {
+          display: none !important;
+          content: none !important;
+          background-color: transparent !important;
+        }
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem a.tabHeader,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem a.tabHeader {
+          box-shadow: none !important;
+          outline: none !important;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(st);
+    }
+
+    function computeIsConsoleHomeTabActive() {
+      if (!isTopWindow || !isConsoleAppActive()) return false;
+      const homeNav = document.querySelector(
+        '.oneConsoleNav > .appNavItems, .navexConsoleNav > .appNavItems, .tabsetHeader .slds-context-bar__object-switcher, .slds-context-bar_tabs .slds-context-bar__object-switcher'
+      );
+      if (!homeNav) return false;
+
+      // 1. Authoritative Home nav active marker (cleared immediately when any Pinned or Workspace tab is clicked)
+      const selectedNav = document.querySelector(
+        '.oneConsoleNav > .appNavItems > .selectedListItem, ' +
+        '.navexConsoleNav > .appNavItems > .selectedListItem, ' +
+        '.tabsetHeader .slds-context-bar__object-switcher, ' +
+        '.slds-context-bar_tabs .slds-context-bar__object-switcher'
+      );
+      if (selectedNav && selectedNav.classList.contains('slds-is-active')) {
+        return true;
+      }
+
+      // 2. Authoritative active Pinned or Workspace tab marker (ignores stale `.active` without `.slds-is-active` or `aria-selected="true"`)
+      const primaryTabs = Array.from(
+        document.querySelectorAll(
+          '.navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem:not(.sf-home-tab-item), ' +
+          '.navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem:not(.sf-home-tab-item)'
+        )
+      );
+      const anyAuthoritativeTab = primaryTabs.some((li) => {
+        if (li.classList.contains('slds-is-active')) return true;
+        const tabAnchor = li.querySelector('a.tabHeader[aria-selected="true"]');
+        return Boolean(tabAnchor);
+      });
+      if (anyAuthoritativeTab) {
+        return false;
+      }
+
+      // 3. Brief click-transition hint before Aura finishes updating DOM classes
+      if (homeTabClickHint && Date.now() < homeTabClickHint.until) {
+        return homeTabClickHint.active;
+      }
+
+      // 4. Visible Workspace / Pinned panel check (.oneWorkspace.active has width > 0 only when a tab is open)
+      const wsManagers = document.querySelectorAll('.navexWorkspaceManager, .oneWorkspaceManager');
+      if (wsManagers.length > 0) {
+        let anyVisibleWorkspace = false;
+        for (const mgr of wsManagers) {
+          if (mgr.classList.contains('slds-hide') || mgr.classList.contains('hidden')) continue;
+          const mr = mgr.getBoundingClientRect();
+          if (!mr || mr.width <= 0 || mr.height <= 0) continue;
+          const panels = mgr.querySelectorAll('.oneWorkspace, .wsTabset, section.tabContent');
+          if (panels.length === 0) {
+            anyVisibleWorkspace = true;
+            break;
+          }
+          for (const p of panels) {
+            if (p.classList.contains('slds-hide') || p.classList.contains('hidden') || p.getAttribute('aria-hidden') === 'true') continue;
+            const pr = p.getBoundingClientRect();
+            if (pr && pr.width > 0 && pr.height > 0) {
+              anyVisibleWorkspace = true;
+              break;
+            }
+          }
+          if (anyVisibleWorkspace) break;
+        }
+        return !anyVisibleWorkspace;
+      }
+
+      const path = String(location.pathname || '');
+      if (/^\/lightning\/(?:o\/[^/]+\/(?:list|home)|page\/home)(?:\/|$)/i.test(path)) {
+        return true;
+      }
+      return primaryTabs.length === 0;
+    }
+
+    function syncConsoleHomeActiveState() {
+      if (!isTopWindow || !document.documentElement) return;
+      try {
+        ensureConsoleHomeActiveStyle();
+        const homeActive = computeIsConsoleHomeTabActive();
+        const root = document.documentElement;
+        if (homeActive !== root.classList.contains('sfe-home-tab-active')) {
+          root.classList.toggle('sfe-home-tab-active', homeActive);
+        }
+        if (homeActive) {
+          const ae = document.activeElement;
+          if (ae && ae.closest && ae.closest('.navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) li.tabItem:not(.sf-home-tab-item)')) {
+            try { ae.blur(); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
     function syncHomeIconNavContext() {
       if (!isTopWindow) return;
+      syncConsoleHomeActiveState();
       try {
         const s = getEnhancerSettings();
         const shouldHide = (s.modules && s.modules.subtabs !== false) && !!(s.hideAppName || s.subtabs?.hideAppName);
@@ -11843,6 +12104,67 @@
       window.addEventListener('popstate', syncPageContextPeriodically);
       setTimeout(syncPageContextPeriodically, 600);
       setTimeout(syncPageContextPeriodically, 1800);
+
+      // Instant Home tab vs Workspace tab focus state sync on clicks & SPA route changes
+      document.addEventListener(
+        'click',
+        (e) => {
+          if (!isConsoleAppActive()) return;
+          const el = getElementFromTarget(e.target);
+          if (!el || !el.closest) return;
+          // Clicked Home tab link or selected an object from the Home/Object Switcher dropdown
+          const inHomeLink = el.closest(
+            '.oneConsoleNav > .appNavItems > .selectedListItem, ' +
+            '.navexConsoleNav > .appNavItems > .selectedListItem, ' +
+            '.sf-home-tab-link, ' +
+            '.slds-context-bar__object-switcher > a'
+          );
+          const inNavMenuItem = el.closest(
+            '.oneConsoleNav .navMenu [role="menuitem"], ' +
+            '.oneConsoleNav .navMenu a.menuItem, ' +
+            '.slds-context-bar__object-switcher [role="menuitem"]'
+          );
+          if (inHomeLink || inNavMenuItem) {
+            homeTabClickHint = { active: true, until: Date.now() + 450 };
+            syncConsoleHomeActiveState();
+            setTimeout(syncConsoleHomeActiveState, 90);
+            setTimeout(syncConsoleHomeActiveState, 480);
+            return;
+          }
+          // Clicked an outer Pinned or Workspace tab (excluding close button or tab dropdown)
+          const wsTabLi = el.closest(
+            '.navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem:not(.sf-home-tab-item), ' +
+            '.navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem:not(.sf-home-tab-item)'
+          );
+          if (wsTabLi && !el.closest('button, .close, .sfe-kb-tab-action, .uiMenuList, .slds-dropdown')) {
+            homeTabClickHint = { active: false, until: Date.now() + 450 };
+            syncConsoleHomeActiveState();
+            setTimeout(syncConsoleHomeActiveState, 90);
+            setTimeout(syncConsoleHomeActiveState, 480);
+          }
+        },
+        true
+      );
+
+      try {
+        for (const fnName of ['pushState', 'replaceState']) {
+          const orig = history[fnName];
+          if (typeof orig === 'function' && !orig._sfeWrapped) {
+            const wrapped = function () {
+              const res = orig.apply(this, arguments);
+              try {
+                homeTabClickHint = null;
+                syncConsoleHomeActiveState();
+                setTimeout(syncConsoleHomeActiveState, 60);
+                if (typeof scheduleKbUiRefresh === 'function') scheduleKbUiRefresh(90);
+              } catch (_) {}
+              return res;
+            };
+            wrapped._sfeWrapped = true;
+            history[fnName] = wrapped;
+          }
+        }
+      } catch (_) {}
     }
 
     // =========================================================================
@@ -11932,10 +12254,22 @@
     }
 
     try {
+      const origXhrOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, url) {
+        try {
+          this._sfeReqUrl = typeof url === 'string' && url.includes('/aura') ? url : '';
+        } catch (_) {}
+        return origXhrOpen.apply(this, arguments);
+      };
       const origXhrSend = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.send = function (body) {
         try {
-          if (typeof body === 'string') extractModAuraAuthFromBody(body);
+          if (typeof body === 'string') {
+            extractModAuraAuthFromBody(body);
+            if (typeof onKbAuraXhrSend === 'function') {
+              onKbAuraXhrSend(this, body);
+            }
+          }
         } catch (_) {}
         return origXhrSend.apply(this, arguments);
       };
@@ -12030,13 +12364,13 @@
       return { token, context };
     }
 
-    async function modAuraCall(descriptor, params) {
+    async function modAuraCall(descriptor, params, callingDescriptor = 'UNKNOWN') {
       const { token, context } = resolveModAuraAuth();
       if (!token || !context) {
         throw new Error('Aura session token/context not ready yet');
       }
       const message = JSON.stringify({
-        actions: [{ id: '1;a', descriptor, callingDescriptor: 'UNKNOWN', params }]
+        actions: [{ id: '1;a', descriptor, callingDescriptor: callingDescriptor || 'UNKNOWN', params }]
       });
       const body = new URLSearchParams({
         message,
@@ -12537,16 +12871,139 @@
       return null;
     }
 
+    const modCurrentUserCache = {
+      id: null,
+      name: '',
+      firstName: '',
+      lastName: '',
+      inFlight: null,
+      attempted: false
+    };
+
+    function getModLocalNowParts() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const h24 = d.getHours();
+      const min = String(d.getMinutes()).padStart(2, '0');
+      const ampm = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 || 12;
+      const date = `${yyyy}-${mm}-${dd}`;
+      const time = `${h12}:${min} ${ampm}`;
+      const time24 = `${String(h24).padStart(2, '0')}:${min}`;
+      return {
+        date,
+        time,
+        time24,
+        dateTime: `${date} ${time}`,
+        dateTime24: `${date} ${time24}`
+      };
+    }
+
+    function readSyncSfCurrentUser() {
+      try {
+        if (window.$A && typeof window.$A.get === 'function') {
+          const id = window.$A.get('$SObjectType.CurrentUser.Id');
+          if (id && typeof id === 'string') modCurrentUserCache.id = id;
+          const fn = window.$A.get('$SObjectType.CurrentUser.FirstName');
+          const ln = window.$A.get('$SObjectType.CurrentUser.LastName');
+          const full = window.$A.get('$SObjectType.CurrentUser.Name');
+          if (fn && typeof fn === 'string') modCurrentUserCache.firstName = fn.trim();
+          if (ln && typeof ln === 'string') modCurrentUserCache.lastName = ln.trim();
+          const combined = [modCurrentUserCache.firstName, modCurrentUserCache.lastName].filter(Boolean).join(' ').trim();
+          if (combined) modCurrentUserCache.name = combined;
+          else if (full && typeof full === 'string' && full.trim()) modCurrentUserCache.name = full.trim();
+        }
+      } catch (_) {}
+      if (!modCurrentUserCache.name) {
+        try {
+          const candidates = document.querySelectorAll(
+            '.oneUserProfileCardTrigger img[title], .oneUserProfileCardTrigger img[alt], button.branding-userProfile-button img[title], button.branding-userProfile-button img[alt], .profileTrigger img[title]'
+          );
+          for (const img of candidates) {
+            const val = (img.getAttribute('title') || img.getAttribute('alt') || '').trim();
+            if (val && !/^(?:user|profile|view profile|avatar)$/i.test(val) && val.includes(' ')) {
+              modCurrentUserCache.name = val;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+      return modCurrentUserCache;
+    }
+
+    function ensureModCurrentUserLoaded() {
+      readSyncSfCurrentUser();
+      if (modCurrentUserCache.name || modCurrentUserCache.inFlight || modCurrentUserCache.attempted) {
+        return modCurrentUserCache.inFlight;
+      }
+      const userId = modCurrentUserCache.id;
+      if (!userId) return null;
+      const { token, context } = resolveModAuraAuth();
+      if (!token || !context) return null;
+      modCurrentUserCache.attempted = true;
+      modCurrentUserCache.inFlight = modAuraCall('aura://RecordUiController/ACTION$getRecordWithFields', {
+        recordId: userId,
+        fields: ['User.Name', 'User.FirstName', 'User.LastName']
+      })
+        .then((rec) => {
+          const flat = flattenAuraRecord(rec);
+          const fn = String(flat.FirstName || '').trim();
+          const ln = String(flat.LastName || '').trim();
+          const full = String(flat.Name || '').trim();
+          if (fn) modCurrentUserCache.firstName = fn;
+          if (ln) modCurrentUserCache.lastName = ln;
+          const combined = [fn, ln].filter(Boolean).join(' ').trim() || full;
+          if (combined) {
+            modCurrentUserCache.name = combined;
+            scheduleModDomScan(60);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          modCurrentUserCache.inFlight = null;
+        });
+      return modCurrentUserCache.inFlight;
+    }
+
+    function resolveLiveCopyTokens(str) {
+      if (!str || typeof str !== 'string') return '';
+      const now = getModLocalNowParts();
+      const u = readSyncSfCurrentUser();
+      return str
+        .replace(/__SFE_LIVE_TODAY__/g, now.date)
+        .replace(/__SFE_LIVE_NOWTIME__/g, now.time)
+        .replace(/__SFE_LIVE_NOWTIME24__/g, now.time24)
+        .replace(/__SFE_LIVE_NOWDATETIME__/g, now.dateTime)
+        .replace(/__SFE_LIVE_NOWDATETIME24__/g, now.dateTime24)
+        .replace(/__SFE_LIVE_USERNAME__/g, u.name || '')
+        .replace(/__SFE_LIVE_USERFIRST__/g, u.firstName || '')
+        .replace(/__SFE_LIVE_USERLAST__/g, u.lastName || '')
+        .replace(/\s+by\s+(?=<\/b>|$)/gi, '');
+    }
+
     async function executePluginPipelineUncached(plugin, targetId) {
+      const nowParts = getModLocalNowParts();
       const today = getModLocalTodayIso();
+      const curUser = readSyncSfCurrentUser();
+      ensureModCurrentUserLoaded();
       const targetCfg = plugin.target || {};
       const ctx = {
         $targetId: targetId,
         $targetObject: targetCfg.objectApiName || '',
         $today: today,
+        $nowTime: nowParts.time,
+        $nowTime24: nowParts.time24,
+        $nowDateTime: nowParts.dateTime,
+        $nowDateTime24: nowParts.dateTime24,
+        $currentUserName: curUser.name || '',
+        $currentUserFirstName: curUser.firstName || '',
+        $currentUserLastName: curUser.lastName || '',
         _meta: {
           targetId,
           targetName: targetId,
+          dataHash: getModDataFingerprint(plugin),
           cachedAt: Date.now()
         }
       };
@@ -12727,6 +13184,9 @@
 
             for (const cat of categories) {
               if (!cat || !cat.key) continue;
+              if (Array.isArray(cat.excludeIfMatched) && cat.excludeIfMatched.some((k) => matchedKeys.includes(k))) {
+                continue;
+              }
               let hit = false;
               if (cat.fieldEquals && typeof cat.fieldEquals === 'object') {
                 for (const [fPath, expectedVals] of Object.entries(cat.fieldEquals)) {
@@ -12766,6 +13226,7 @@
                 };
                 matchedTags.push(tagObj);
                 if (!primaryTag) primaryTag = tagObj;
+                if (step.stopOnFirstMatch || cat.stopOnMatch) break;
               }
             }
             item.matchedKeys = matchedKeys;
@@ -12860,6 +13321,7 @@
               const mapObj = sfeResolvePath(ctx, joinCfg.fromMap) || {};
               const ids = Array.isArray(parent[joinCfg.idListField]) ? parent[joinCfg.idListField] : [];
               const tagKeys = new Set();
+              const allTagKeys = new Set();
               const tagMap = new Map();
               for (const jid of ids) {
                 const linked = mapObj[jid];
@@ -12872,7 +13334,11 @@
                   if (filtered.length) linkedItems = filtered;
                 }
                 for (const li of linkedItems) {
+                  for (const k of li.matchedKeys || []) {
+                    if (k) allTagKeys.add(k);
+                  }
                   for (const t of li.matchedTags || []) {
+                    if (t && t.key) allTagKeys.add(t.key);
                     if (t && t.showInRollup !== false && !tagKeys.has(t.key)) {
                       tagKeys.add(t.key);
                       tagMap.set(t.key, { tag: t.tag, tone: t.tone || 'neutral' });
@@ -12880,6 +13346,7 @@
                   }
                 }
               }
+              parent.tagKeys = Array.from(allTagKeys);
               if (cats) {
                 parent.tags = cats
                   .filter((c) => c && c.showInRollup !== false && tagKeys.has(c.key) && c.tag)
@@ -12932,7 +13399,29 @@
     // -------------------------------------------------------------------------
     // Cache & Concurrency Queue
     // -------------------------------------------------------------------------
+    const modActiveDataHashes = new Map(); // pluginId -> hash of version + data pipeline
+
+    function getModDataFingerprint(plugin) {
+      if (!plugin) return '';
+      if (plugin._sfeDataHash) return plugin._sfeDataHash;
+      let str = '';
+      try {
+        str = JSON.stringify([plugin.version || '', plugin.data || []]);
+      } catch (_) {
+        str = String(plugin.version || '');
+      }
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const out = (h >>> 0).toString(36);
+      try { plugin._sfeDataHash = out; } catch (_) {}
+      return out;
+    }
+
     function getModTargetCache(modId) {
+      const expectedHash = modActiveDataHashes.get(modId) || '';
       if (!modTargetCaches.has(modId)) {
         const map = new Map();
         try {
@@ -12941,7 +13430,13 @@
             const parsed = JSON.parse(raw);
             const now = Date.now();
             for (const [k, v] of Object.entries(parsed)) {
-              if (v && v._meta && typeof v._meta.cachedAt === 'number' && now - v._meta.cachedAt < MOD_CACHE_TTL_MS) {
+              if (
+                v &&
+                v._meta &&
+                typeof v._meta.cachedAt === 'number' &&
+                now - v._meta.cachedAt < MOD_CACHE_TTL_MS &&
+                (!expectedHash || v._meta.dataHash === expectedHash)
+              ) {
                 map.set(k, v);
               }
             }
@@ -12969,6 +13464,11 @@
       const map = getModTargetCache(modId);
       const entry = map.get(targetId);
       if (!entry || !entry._meta) return null;
+      const expectedHash = modActiveDataHashes.get(modId) || '';
+      if (expectedHash && entry._meta.dataHash !== expectedHash) {
+        map.delete(targetId);
+        return null;
+      }
       if (Date.now() - entry._meta.cachedAt >= MOD_CACHE_TTL_MS) {
         map.delete(targetId);
         return null;
@@ -13205,6 +13705,43 @@
       return { toggleHtml, drawerHtml, drawerScopeKey };
     }
 
+    function sfeCopyButtonHtml(cfg, scope) {
+      if (!cfg || (cfg.when && !sfeEvalCondition(cfg.when, scope))) return '';
+      const liveCopyScope = Object.assign({}, scope, {
+        $today: '__SFE_LIVE_TODAY__',
+        $nowTime: '__SFE_LIVE_NOWTIME__',
+        $nowTime24: '__SFE_LIVE_NOWTIME24__',
+        $nowDateTime: '__SFE_LIVE_NOWDATETIME__',
+        $nowDateTime24: '__SFE_LIVE_NOWDATETIME24__',
+        $currentUserName: '__SFE_LIVE_USERNAME__',
+        $currentUserFirstName: '__SFE_LIVE_USERFIRST__',
+        $currentUserLastName: '__SFE_LIVE_USERLAST__'
+      });
+      const rawText = cfg.copyTextPath !== undefined
+        ? String(sfeResolvePath(liveCopyScope, cfg.copyTextPath) ?? '')
+        : sfeInterpolate(cfg.copyText || '', liveCopyScope);
+      const copyText = rawText.trim();
+      if (!copyText) return '';
+      const rawHtml = cfg.copyHtmlPath !== undefined
+        ? String(sfeResolvePath(liveCopyScope, cfg.copyHtmlPath) ?? '')
+        : cfg.copyHtml
+        ? sfeInterpolate(cfg.copyHtml, liveCopyScope)
+        : '';
+      const copyHtmlAttr = rawHtml ? ` data-sfe-copy-html="${escapeModHtml(rawHtml)}"` : '';
+      const label = sfeInterpolate(cfg.label || 'Copy', scope).trim() || 'Copy';
+      const tooltip = sfeInterpolate(cfg.tooltip || `Copy ${label}`, scope).trim();
+      const tone = sfeResolveTone(cfg, scope, 'neutral');
+      const styleMap = {
+        success: 'background:#e8f5e9; color:#1b5e20; border:1px solid #a5d6a7;',
+        warning: 'background:#fff4e5; color:#8d4004; border:1px solid #ffcc80;',
+        error: 'background:#ffebee; color:#b71c1c; border:1px solid #ef9a9a;',
+        info: 'background:#e8f4fd; color:#014486; border:1px solid #90caf9;',
+        neutral: 'background:var(--lwc-colorBackgroundAlt, #ffffff); color:var(--lwc-colorTextDefault, #181818); border:1px solid var(--lwc-colorBorder, #c9c7c5);'
+      };
+      const toneStyle = styleMap[tone] || styleMap.neutral;
+      return `<button type="button" class="sfe-mod-copy-btn" data-sfe-copy-text="${escapeModHtml(copyText)}"${copyHtmlAttr} data-sfe-copy-label="${escapeModHtml(label)}" title="${escapeModHtml(tooltip)}" style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:4px; font-size:0.72rem; font-weight:600; line-height:1.3; cursor:pointer; white-space:nowrap; ${toneStyle}"><span class="sfe-mod-copy-icon" aria-hidden="true">⧉</span><span class="sfe-mod-copy-text">${escapeModHtml(label)}</span></button>`;
+    }
+
     function renderSfeViewBlocks(plugin, targetId, data, error, mode, scopeKey) {
       const viewCfg = plugin.view || {};
       if (error) {
@@ -13236,10 +13773,31 @@
         pageRecId && extractModRecordIdByPrefix(pageRecId, plugin.target.keyPrefix) !== targetId
       );
 
+      const targetObjName = plugin.target?.objectApiName || '';
+      const targetUrl = targetObjName
+        ? `${location.origin}/lightning/r/${targetObjName}/${targetId}/view`
+        : `${location.origin}/lightning/r/${targetId}/view`;
+      const cleanPageUrl = `${location.origin}${location.pathname || ''}`;
+
+      const nowParts = getModLocalNowParts();
+      const curUser = readSyncSfCurrentUser();
+      ensureModCurrentUserLoaded();
+
       const scope = Object.assign({}, data, {
+        $today: data.$today || getModLocalTodayIso(),
+        $nowTime: nowParts.time,
+        $nowTime24: nowParts.time24,
+        $nowDateTime: nowParts.dateTime,
+        $nowDateTime24: nowParts.dateTime24,
+        $currentUserName: curUser.name || '',
+        $currentUserFirstName: curUser.firstName || '',
+        $currentUserLastName: curUser.lastName || '',
         $mode: mode,
         $isDifferentRecordPage: isDifferentRecordPage,
+        $targetId: targetId,
         $targetName: (data._meta && data._meta.targetName) || targetId,
+        $targetUrl: targetUrl,
+        $cleanPageUrl: cleanPageUrl,
         $headerTitle: plugin.target?.headerTitle || plugin.target?.objectApiName || plugin.name
       });
 
@@ -13283,6 +13841,16 @@
           continue;
         }
 
+        if (block.type === 'actionRow') {
+          const btns = (Array.isArray(block.actions) ? block.actions : [])
+            .map((a) => (a && (!a.type || a.type === 'copy') ? sfeCopyButtonHtml(a, scope) : ''))
+            .filter(Boolean);
+          if (btns.length) {
+            renderedBlocks.push(`<div style="${topDivider} display:flex; flex-wrap:wrap; align-items:center; gap:6px;">${btns.join('')}</div>`);
+          }
+          continue;
+        }
+
         if (block.type === 'fieldGrid') {
           const items = Array.isArray(block.items) ? block.items : [];
           const cols = [];
@@ -13293,6 +13861,9 @@
 
             if (item.drawerToggle && drawerRegistry.has(item.drawerToggle)) {
               valueHtml = `<div>${drawerRegistry.get(item.drawerToggle).toggleHtml}</div>`;
+            } else if (item.copy) {
+              const btnHtml = sfeCopyButtonHtml(item.copy, scope);
+              if (btnHtml) valueHtml = `<div>${btnHtml}</div>`;
             } else if (item.badge) {
               const icon = item.badge.iconPath
                 ? String(sfeResolvePath(scope, item.badge.iconPath) || '')
@@ -13358,6 +13929,12 @@
             }
 
             if (!valueHtml) continue;
+            if (item.copyAction) {
+              const copyBtnHtml = sfeCopyButtonHtml(item.copyAction, scope);
+              if (copyBtnHtml) {
+                valueHtml = `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">${valueHtml}${copyBtnHtml}</div>`;
+              }
+            }
             const maxW = item.maxWidth ? `max-width:${escapeModHtml(item.maxWidth)};` : '';
             cols.push(
               `<div style="display:flex; flex-direction:column; gap:2px; ${maxW}">
@@ -13396,6 +13973,18 @@
                 ? 'color:var(--lwc-colorTextError, #ea001e); font-weight:600;'
                 : '';
             parts.push(`<span style="${toneColor}">${escapeModHtml(value)}</span>`);
+          }
+          if (block.copyAction) {
+            const copyBtn = sfeCopyButtonHtml(block.copyAction, scope);
+            if (copyBtn) parts.push(copyBtn);
+          }
+          if (Array.isArray(block.actions)) {
+            for (const a of block.actions) {
+              if (a && (!a.type || a.type === 'copy')) {
+                const copyBtn = sfeCopyButtonHtml(a, scope);
+                if (copyBtn) parts.push(copyBtn);
+              }
+            }
           }
           if (parts.length) {
             renderedBlocks.push(
@@ -13565,6 +14154,61 @@
           btn.textContent = next ? 'Hide ▴' : 'Show ▾';
           const body = container.querySelector('.sfe-mod-inferred-body');
           if (body) body.style.display = next ? 'block' : 'none';
+        });
+      });
+
+      container.querySelectorAll('.sfe-mod-copy-btn').forEach((btn) => {
+        if (btn.dataset.sfeBound === '1') return;
+        btn.dataset.sfeBound = '1';
+        btn.addEventListener('click', async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const text = resolveLiveCopyTokens(btn.dataset.sfeCopyText || '');
+          const html = resolveLiveCopyTokens(btn.dataset.sfeCopyHtml || '');
+          if (!text && !html) return;
+          let copied = false;
+          if (html && navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem === 'function') {
+            try {
+              await navigator.clipboard.write([
+                new ClipboardItem({
+                  'text/html': new Blob([html], { type: 'text/html' }),
+                  'text/plain': new Blob([text || html.replace(/<[^>]*>/g, '')], { type: 'text/plain' })
+                })
+              ]);
+              copied = true;
+            } catch (_) {}
+          }
+          if (!copied && text) {
+            try {
+              if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(text);
+                copied = true;
+              }
+            } catch (_) {}
+          }
+          if (!copied) {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.setAttribute('readonly', '');
+              ta.style.cssText = 'position:fixed; left:-9999px; top:-9999px; opacity:0;';
+              document.body.appendChild(ta);
+              ta.select();
+              copied = document.execCommand('copy');
+              ta.remove();
+            } catch (_) {}
+          }
+          const lblEl = btn.querySelector('.sfe-mod-copy-text');
+          const iconEl = btn.querySelector('.sfe-mod-copy-icon');
+          const origLabel = btn.dataset.sfeCopyLabel || 'Copy';
+          if (lblEl) lblEl.textContent = copied ? 'Copied' : 'Copy failed';
+          if (iconEl) iconEl.textContent = copied ? '✓' : '!';
+          if (btn._sfeCopyTimer) clearTimeout(btn._sfeCopyTimer);
+          btn._sfeCopyTimer = setTimeout(() => {
+            btn._sfeCopyTimer = null;
+            if (lblEl) lblEl.textContent = origLabel;
+            if (iconEl) iconEl.textContent = '⧉';
+          }, 1500);
         });
       });
 
@@ -14442,6 +15086,11 @@
       // Mark active plugin prefixes so standalone userscripts yield and never duplicate cards
       ensureModGlobalStyles();
       for (const mod of activeMods) {
+        const nextHash = getModDataFingerprint(mod);
+        if (modActiveDataHashes.get(mod.id) !== nextHash) {
+          modActiveDataHashes.set(mod.id, nextHash);
+          modTargetCaches.delete(mod.id);
+        }
         const prefix = String(mod.target.keyPrefix || '').toLowerCase();
         if (prefix && document.documentElement) {
           document.documentElement.setAttribute(`data-sfe-inspector-mod-${prefix}`, 'active');
@@ -14474,5 +15123,3075 @@
       });
     }
 
-  console.log('[Salesforce Enhancer v1.6.1] Ready: Modular shortcuts, Quick Views, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
+    // =========================================================================
+    // BUILT-IN PLUGIN: KNOWLEDGE QUICK ATTACH (In-Place Native UI Enhancements)
+    // Enhances Salesforce's native Knowledge search typeahead, finished search
+    // rows (pre-load instant attach), and open Knowledge__kav article headers.
+    // =========================================================================
+    let kbObjectName = 'Knowledge__kav';
+    let kbObjectFieldsPromise = null;
+    let kbObjectFieldsCache = null;
+    let kbCapturedAttachActionTemplate = null;
+    let kbCapturedSearchActionTemplate = null;
+    let kbCapturedScopeMap = null;
+    let kbCaseArticlesUnsupported = false;
+
+    const kbMetaById = new Map();
+    const kbTitleToKavId = new Map();
+    const kbFullArticleCache = new Map();
+    const kbIdQueryCache = new Map();
+    const kbIdInFlight = new Map();
+    const kbBoundSearchInputs = new WeakSet();
+    let kbIdInputDebounceTimer = null;
+    const kbAttachedByCase = new Map();
+    const kbAttachedFetchedAt = new Map();
+    const kbObservedNativeWidgets = new WeakSet();
+    let kbNativeWidgetObserver = null;
+    let kbRefreshTimer = null;
+    let kbRafScheduled = false;
+    let kbMutatingDom = false;
+    let kbPreviewPopoverEl = null;
+    let kbHoverOpenTimer = null;
+    let kbHoverCloseTimer = null;
+    let kbPreviewCurrentKavId = '';
+
+    const KB_ICONS = {
+      attach: '<svg class="sfe-kb-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+      attached: '<svg class="sfe-kb-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+      open: '<svg class="sfe-kb-svg" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+      close: '<svg class="sfe-kb-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+      caret: '<svg class="sfe-kb-svg" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>',
+      knowledge: '<svg class="sfe-kb-svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 5.4c-1.7-1.1-4.1-1.6-6.8-1.4-.7.1-1.2.6-1.2 1.3v12.1c0 .8.6 1.4 1.4 1.3 2.3-.2 4.4.3 5.9 1.3.4.3 1 .3 1.4 0 1.5-1 3.6-1.5 5.9-1.3.8.1 1.4-.5 1.4-1.3V5.3c0-.7-.5-1.2-1.2-1.3-2.7-.2-5.1.3-6.8 1.4zm-1 12.1c-1.5-.8-3.3-1.1-5.2-1V6c1.9-.1 3.7.3 5.2 1.2v10.3zm7.2-1c-1.9-.1-3.7.2-5.2 1V7.2C14.5 6.3 16.3 5.9 18.2 6v10.5z"/></svg>'
+    };
+
+    function getKbSettings() {
+      const s = cachedSettings || getEnhancerSettings();
+      const enabled = !!(isTopWindow && (!s || !s.modules || s.modules.knowledgeQuickAttach !== false));
+      const cfg = normalizeKnowledgeSettings(s && s.knowledge);
+      return { enabled, cfg };
+    }
+
+    function isKnowledgeQuickAttachEnabled() {
+      return getKbSettings().enabled;
+    }
+
+    function isKbDarkThemeActive() {
+      try {
+        if (document.documentElement?.dataset?.sfeThemeDark === 'true') return true;
+        const s = cachedSettings || getEnhancerSettings();
+        const activeTheme = (window.SFEThemes || SFEThemes)?.resolveActiveTheme?.(s);
+        return Boolean(activeTheme && activeTheme.isDark);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function detectKbObjectNameFromUrl(url) {
+      const m = String(url || '').match(/\/lightning\/r\/([A-Za-z0-9_]+__kav)\//i);
+      if (m && m[1]) kbObjectName = m[1];
+      return kbObjectName;
+    }
+
+    function mergeKbMeta(raw) {
+      if (!raw || typeof raw !== 'object') return {};
+      const kavId = raw.kavId || (typeof raw.Id === 'string' && raw.Id.startsWith('ka1') ? raw.Id : (typeof raw.id === 'string' && raw.id.startsWith('ka1') ? raw.id : ''));
+      const ka0Id = raw.knowledgeArticleId || raw.KnowledgeArticleId || (typeof raw.Id === 'string' && raw.Id.startsWith('ka0') ? raw.Id : '');
+      const existing = (kavId && kbMetaById.get(kavId)) || (ka0Id && kbMetaById.get(ka0Id)) || {};
+      const sobjectType = raw.sobjectType || existing.sobjectType || kbObjectName;
+      if (sobjectType && /__kav$/i.test(sobjectType)) kbObjectName = sobjectType;
+      const merged = {
+        kavId: kavId || existing.kavId || '',
+        knowledgeArticleId: ka0Id || existing.knowledgeArticleId || '',
+        articleNumber: String(raw.articleNumber || raw.ArticleNumber || existing.articleNumber || '').trim(),
+        title: String(raw.title || raw.Title || existing.title || '').trim(),
+        summary: String(raw.summary || raw.Article_Summary__c || raw.Summary || existing.summary || '').trim(),
+        urlName: String(raw.urlName || raw.UrlName || existing.urlName || '').trim(),
+        publishStatus: String(raw.publishStatus || raw.PublishStatus__l || raw.PublishStatus || existing.publishStatus || '').trim(),
+        lastPublishedDate: String(raw.lastPublishedDate || raw.LastPublishedDate || existing.lastPublishedDate || '').trim(),
+        sobjectType
+      };
+      if (merged.kavId) kbMetaById.set(merged.kavId, merged);
+      if (merged.knowledgeArticleId) kbMetaById.set(merged.knowledgeArticleId, merged);
+      if (merged.title && merged.kavId) {
+        kbTitleToKavId.set(merged.title.toLowerCase(), merged.kavId);
+      }
+      return merged;
+    }
+
+    function getAttachedSetForCase(caseId) {
+      if (!caseId) return new Set();
+      let set = kbAttachedByCase.get(caseId);
+      if (!set) {
+        set = new Set();
+        kbAttachedByCase.set(caseId, set);
+      }
+      return set;
+    }
+
+    function isKbAttachedToCase(caseId, itemOrId) {
+      if (!caseId || !itemOrId) return false;
+      const set = kbAttachedByCase.get(caseId);
+      if (!set || !set.size) return false;
+      if (typeof itemOrId === 'string') {
+        if (set.has(itemOrId)) return true;
+        const m = kbMetaById.get(itemOrId);
+        return Boolean(m && ((m.kavId && set.has(m.kavId)) || (m.knowledgeArticleId && set.has(m.knowledgeArticleId))));
+      }
+      return Boolean(
+        (itemOrId.kavId && set.has(itemOrId.kavId)) ||
+        (itemOrId.knowledgeArticleId && set.has(itemOrId.knowledgeArticleId))
+      );
+    }
+
+    function markKbAttachedToCase(caseId, itemOrId) {
+      if (!caseId || !itemOrId) return;
+      const set = getAttachedSetForCase(caseId);
+      if (typeof itemOrId === 'string') {
+        set.add(itemOrId);
+        const m = kbMetaById.get(itemOrId);
+        if (m) {
+          if (m.kavId) set.add(m.kavId);
+          if (m.knowledgeArticleId) set.add(m.knowledgeArticleId);
+        }
+      } else {
+        if (itemOrId.kavId) set.add(itemOrId.kavId);
+        if (itemOrId.knowledgeArticleId) set.add(itemOrId.knowledgeArticleId);
+      }
+    }
+
+    function harvestKbAuraResponseJson(url, text) {
+      if (!text || typeof text !== 'string') return;
+      let cleaned = text.trim();
+      if (cleaned.startsWith('while(1);')) cleaned = cleaned.slice(9);
+      let parsed;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch (_) {
+        return;
+      }
+      const actions = parsed && Array.isArray(parsed.actions) ? parsed.actions : [];
+      let harvested = 0;
+      for (const act of actions) {
+        if (!act || act.state !== 'SUCCESS' || !act.returnValue) continue;
+        const rv = act.returnValue;
+        if (Array.isArray(rv.answers)) {
+          for (const ans of rv.answers) {
+            const sm = ans && ans.data && ans.data.scopeMap;
+            if (sm && typeof sm === 'object' && (/^ka/i.test(sm.keyPrefix || '') || /__kav$/i.test(sm.name || sm.id || ''))) {
+              kbCapturedScopeMap = {
+                id: String(sm.id || sm.name || kbObjectName),
+                name: String(sm.name || sm.id || kbObjectName),
+                keyPrefix: String(sm.keyPrefix || 'ka1'),
+                nameField: String(sm.nameField || 'Title')
+              };
+            }
+            const recs = ans && ans.data && Array.isArray(ans.data.records) ? ans.data.records : [];
+            for (const entry of recs) {
+              const rec = entry && entry.record ? entry.record : entry;
+              if (rec && rec.Id && /^ka[01]/i.test(rec.Id)) {
+                mergeKbMeta(rec);
+                harvested++;
+              }
+            }
+          }
+        }
+        const resultArr = Array.isArray(rv.result) ? rv.result : (Array.isArray(rv.records) ? rv.records : null);
+        if (resultArr) {
+          for (const entry of resultArr) {
+            const rec = (entry && entry.record) || entry;
+            const id = (entry && entry.recordId) || (rec && rec.Id) || '';
+            if (id && /^ka[01]/i.test(id)) {
+              mergeKbMeta(Object.assign({}, rec, { kavId: id }));
+              harvested++;
+            }
+          }
+        }
+        if (rv && rv.record && rv.record.Id && /^ka[01]/i.test(rv.record.Id)) {
+          mergeKbMeta(rv.record);
+          harvested++;
+        }
+      }
+      if (harvested > 0) scheduleKbUiRefresh(60);
+    }
+
+    function onKbAuraXhrSend(xhr, rawBody) {
+      if (!isKnowledgeQuickAttachEnabled()) return;
+      const reqUrl = (xhr && xhr._sfeReqUrl) || '';
+
+      // Capture ScopedResultsDataProvider only when it carries an actual search term (ignore Suggested Articles calls on load)
+      if (rawBody.includes('ScopedResultsDataProvider') && !(kbCapturedSearchActionTemplate && kbCapturedSearchActionTemplate.termPaths && kbCapturedSearchActionTemplate.termPaths.length)) {
+        try {
+          const msgStr = new URLSearchParams(rawBody).get('message');
+          if (msgStr) {
+            const msg = JSON.parse(msgStr);
+            const actions = msg && Array.isArray(msg.actions) ? msg.actions : [];
+            for (const a of actions) {
+              if (!a || typeof a.descriptor !== 'string') continue;
+              if (a.descriptor.includes('ScopedResultsDataProvider') && a.params) {
+                const params = JSON.parse(JSON.stringify(a.params));
+                const sm = params.scopeMap;
+                if (sm && typeof sm === 'object' && (/^ka/i.test(sm.keyPrefix || '') || /__kav$/i.test(sm.name || sm.id || ''))) {
+                  kbCapturedScopeMap = {
+                    id: String(sm.id || sm.name || kbObjectName),
+                    name: String(sm.name || sm.id || kbObjectName),
+                    keyPrefix: String(sm.keyPrefix || 'ka1'),
+                    nameField: String(sm.nameField || 'Title')
+                  };
+                }
+                const directTerm = typeof params.term === 'string' ? params.term.trim() : '';
+                const inputEl = document.querySelector('.forceKnowledgeArticleSearchDesktop input.uiInputTextForAutocomplete');
+                const typed = inputEl ? String(inputEl.value || '').trim() : '';
+                let termPaths = directTerm ? [['term']] : [];
+                if (!termPaths.length && typed) {
+                  termPaths = collectKbTermPaths(params, typed);
+                }
+                if (termPaths.length) {
+                  kbCapturedSearchActionTemplate = {
+                    descriptor: a.descriptor,
+                    callingDescriptor: a.callingDescriptor || 'UNKNOWN',
+                    params,
+                    termPaths
+                  };
+                  kbDebug('captured user search template', a.descriptor, Object.keys(params), termPaths);
+                  break;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (/AttachArticle|attachArticle/i.test(rawBody) && !kbCapturedAttachActionTemplate) {
+        try {
+          const msgStr = new URLSearchParams(rawBody).get('message');
+          if (msgStr) {
+            const msg = JSON.parse(msgStr);
+            const actions = msg && Array.isArray(msg.actions) ? msg.actions : [];
+            for (const a of actions) {
+              if (a && typeof a.descriptor === 'string' && /attachArticle/i.test(a.descriptor)) {
+                kbCapturedAttachActionTemplate = {
+                  descriptor: a.descriptor,
+                  callingDescriptor: a.callingDescriptor || 'UNKNOWN',
+                  params: a.params ? JSON.parse(JSON.stringify(a.params)) : {}
+                };
+                break;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (
+        reqUrl &&
+        (reqUrl.includes('AssistantSuggestionsDataProvider.getSuggestions') ||
+          reqUrl.includes('ScopedResultsDataProvider.getItems') ||
+          reqUrl.includes('KbResultStencilDesktop.getStencilRowActions'))
+      ) {
+        try {
+          xhr.addEventListener(
+            'load',
+            () => {
+              try {
+                if (xhr.status >= 200 && xhr.status < 300 && typeof xhr.responseText === 'string') {
+                  harvestKbAuraResponseJson(reqUrl, xhr.responseText);
+                }
+              } catch (_) {}
+            },
+            { once: true }
+          );
+        } catch (_) {}
+      }
+    }
+
+    async function ensureKbObjectFields() {
+      if (kbObjectFieldsCache) return kbObjectFieldsCache;
+      if (kbObjectFieldsPromise) return kbObjectFieldsPromise;
+      detectKbObjectNameFromUrl(location.pathname);
+
+      kbObjectFieldsPromise = (async () => {
+        const defaultCore = [
+          `${kbObjectName}.Id`,
+          `${kbObjectName}.KnowledgeArticleId`,
+          `${kbObjectName}.ArticleNumber`,
+          `${kbObjectName}.Title`,
+          `${kbObjectName}.Summary`,
+          `${kbObjectName}.PublishStatus`,
+          `${kbObjectName}.LastPublishedDate`
+        ];
+        try {
+          const info = await modAuraCall('aura://RecordUiController/ACTION$getObjectInfo', {
+            objectApiName: kbObjectName
+          });
+          const fieldsMap = (info && info.fields) || {};
+          if (!Object.keys(fieldsMap).length) {
+            kbObjectFieldsCache = { coreFields: defaultCore, bodyFields: [], fieldLabels: {} };
+            return kbObjectFieldsCache;
+          }
+          const coreCandidates = [
+            'Id', 'KnowledgeArticleId', 'ArticleNumber', 'Title',
+            'Summary', 'UrlName', 'PublishStatus', 'LastPublishedDate'
+          ];
+          const coreFields = coreCandidates
+            .filter((k) => Boolean(fieldsMap[k]))
+            .map((k) => `${kbObjectName}.${k}`);
+
+          const fieldLabels = {};
+          const bodyScored = [];
+          for (const [k, def] of Object.entries(fieldsMap)) {
+            if (!def) continue;
+            fieldLabels[k] = def.label || k.replace(/__c$/i, '').replace(/_/g, ' ');
+            if (coreCandidates.includes(k)) continue;
+            const dt = String(def.dataType || '');
+            const extra = String(def.extraTypeInfo || '');
+            if (dt === 'TextArea' || /RichTextArea|PlainTextArea/i.test(extra)) {
+              let score = 1;
+              if (/summary/i.test(k)) score += 6;
+              if (/solution|body|content|answer|resolution|details|description|article/i.test(k)) score += 5;
+              if (/RichTextArea/i.test(extra)) score += 3;
+              bodyScored.push({ key: k, score });
+            }
+          }
+          bodyScored.sort((a, b) => b.score - a.score);
+          kbObjectFieldsCache = {
+            coreFields: coreFields.length ? coreFields : defaultCore,
+            bodyFields: bodyScored.slice(0, 6).map((x) => `${kbObjectName}.${x.key}`),
+            fieldLabels
+          };
+          return kbObjectFieldsCache;
+        } catch (_) {
+          kbObjectFieldsCache = { coreFields: defaultCore, bodyFields: [], fieldLabels: {} };
+          return kbObjectFieldsCache;
+        } finally {
+          kbObjectFieldsPromise = null;
+        }
+      })();
+      return kbObjectFieldsPromise;
+    }
+
+    async function hydrateKbArticleMeta(kavId) {
+      if (!kavId) return null;
+      const existing = kbMetaById.get(kavId);
+      if (existing && existing.knowledgeArticleId && existing.articleNumber && existing.title) {
+        return existing;
+      }
+      try {
+        const schema = await ensureKbObjectFields();
+        const raw = await modAuraCall('aura://RecordUiController/ACTION$getRecordWithFields', {
+          recordId: kavId,
+          fields: schema.coreFields
+        });
+        return mergeKbMeta(Object.assign({}, flattenAuraRecord(raw), { kavId }));
+      } catch (_) {
+        return existing || { kavId };
+      }
+    }
+
+    async function hydrateKbArticlesBatch(items, limit = 6) {
+      const toFetch = items
+        .slice(0, limit)
+        .filter((it) => it && it.kavId && (!it.articleNumber || !it.knowledgeArticleId));
+      if (!toFetch.length) return items;
+      let idx = 0;
+      const worker = async () => {
+        while (idx < toFetch.length) {
+          const item = toFetch[idx++];
+          const updated = await hydrateKbArticleMeta(item.kavId);
+          if (updated) Object.assign(item, updated);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, toFetch.length) }, worker));
+      return items;
+    }
+
+    function extractAuraFieldDisplay(fieldObj, fieldMeta) {
+      if (!fieldObj) return '';
+      if (fieldObj.displayValue !== undefined && fieldObj.displayValue !== null && String(fieldObj.displayValue).trim() !== '') {
+        return String(fieldObj.displayValue).trim();
+      }
+      const v = fieldObj.value;
+      if (v === undefined || v === null) return '';
+      if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+      if (typeof v === 'object') {
+        if (v.fields && v.fields.Name) {
+          return String(v.fields.Name.displayValue || v.fields.Name.value || '').trim();
+        }
+        return '';
+      }
+      return String(v).trim();
+    }
+
+    function walkRecordUiLayout(layoutView, recFields, objFields) {
+      const items = [];
+      if (!layoutView || !Array.isArray(layoutView.sections)) return items;
+      for (const sec of layoutView.sections) {
+        const secHeading = String(sec.heading || '').trim();
+        for (const row of sec.layoutRows || []) {
+          for (const item of row.layoutItems || []) {
+            for (const comp of item.layoutComponents || []) {
+              if (comp.componentType !== 'Field' || !comp.apiName) continue;
+              const apiName = comp.apiName;
+              const meta = (objFields && objFields[apiName]) || {};
+              const label = item.label || meta.label || apiName.replace(/__c$/i, '').replace(/_/g, ' ');
+              const fieldObj = recFields && recFields[apiName];
+              const rawVal = fieldObj ? fieldObj.value : undefined;
+              const displayVal = extractAuraFieldDisplay(fieldObj, meta);
+              const extra = String(meta.extraTypeInfo || '');
+              const dataType = String(meta.dataType || '');
+              const isRichText = /RichTextArea/i.test(extra) || meta.htmlFormatted === true;
+              const isTextArea = dataType === 'TextArea' || /PlainTextArea|RichTextArea/i.test(extra) || isRichText;
+              items.push({
+                sectionHeading: secHeading,
+                apiName,
+                label,
+                rawVal,
+                displayVal,
+                dataType,
+                isRichText,
+                isTextArea
+              });
+            }
+          }
+        }
+      }
+      return items;
+    }
+
+    async function fetchKbFullPreview(kavId) {
+      if (!kavId) return null;
+      if (kbFullArticleCache.has(kavId)) return kbFullArticleCache.get(kavId);
+
+      // Primary path: 100% org-agnostic RecordUiController.getRecordUi (Compact + Full View layouts)
+      try {
+        const ui = await modAuraCall('aura://RecordUiController/ACTION$getRecordUi', {
+          recordIds: [kavId],
+          layoutTypes: ['Compact', 'Full'],
+          modes: ['View']
+        });
+        const rec = ui && ui.records && ui.records[kavId];
+        if (rec && rec.fields) {
+          const apiName = rec.apiName || kbObjectName;
+          const objInfo = (ui.objectInfos && ui.objectInfos[apiName]) || {};
+          const objFields = objInfo.fields || {};
+          const themeInfo = objInfo.themeInfo || {};
+          const objLayouts = (ui.layouts && ui.layouts[apiName]) || {};
+          const rtId =
+            (rec.recordTypeId && objLayouts[rec.recordTypeId] && rec.recordTypeId) ||
+            Object.keys(objLayouts)[0] ||
+            null;
+          const layoutBundle = (rtId && objLayouts[rtId]) || {};
+          const compactView = layoutBundle.Compact && layoutBundle.Compact.View;
+          const fullView = layoutBundle.Full && layoutBundle.Full.View;
+
+          const flat = flattenAuraRecord(rec);
+          const meta = mergeKbMeta(Object.assign({}, flat, { kavId, sobjectType: apiName }));
+
+          const compactItems = walkRecordUiLayout(compactView, rec.fields, objFields);
+          const compactFields = [];
+          const seenCompact = new Set(['Title']);
+          for (const it of compactItems) {
+            if (seenCompact.has(it.apiName)) continue;
+            let val = it.displayVal;
+            if (!val && it.apiName === 'RecordTypeId' && rec.recordTypeInfo && rec.recordTypeInfo.name) {
+              val = rec.recordTypeInfo.name;
+            }
+            if (!val) continue;
+            seenCompact.add(it.apiName);
+            compactFields.push({ apiName: it.apiName, label: it.label, value: val });
+          }
+
+          // Fallback header fields only if the org's Compact Layout is sparse
+          if (compactFields.length < 2) {
+            const fallbackOrder = [
+              ['ArticleNumber', 'Article Number'],
+              ['PublishStatus', 'Publication Status'],
+              ['LastPublishedDate', 'Last Published Date']
+            ];
+            for (const [fKey, fLabel] of fallbackOrder) {
+              if (seenCompact.has(fKey)) continue;
+              const val = extractAuraFieldDisplay(rec.fields[fKey], objFields[fKey]);
+              if (val) {
+                seenCompact.add(fKey);
+                compactFields.push({
+                  apiName: fKey,
+                  label: (objFields[fKey] && objFields[fKey].label) || fLabel,
+                  value: val
+                });
+              }
+            }
+          }
+
+          const systemFields = new Set([
+            'Id', 'KnowledgeArticleId', 'Title', 'UrlName', 'Language', 'VersionNumber',
+            'IsLatestVersion', 'IsMasterLanguage', 'CreatedById', 'CreatedDate',
+            'LastModifiedById', 'LastModifiedDate', 'SystemModstamp', 'OwnerId',
+            'ArchivedById', 'ArchivedDate', 'FirstPublishedDate',
+            'ArticleCreatedById', 'ArticleCreatedDate', 'ArticleArchivedById',
+            'ArticleArchivedDate', 'ArticleMasterLanguage', 'MigratedToFromArticleVersion',
+            'IsVisibleInApp', 'IsVisibleInPkb', 'IsVisibleInCsp', 'IsVisibleInPrm'
+          ]);
+
+          const fullItems = walkRecordUiLayout(fullView, rec.fields, objFields);
+          const sections = [];
+          const seenBody = new Set();
+          for (const it of fullItems) {
+            if (seenBody.has(it.apiName) || systemFields.has(it.apiName)) continue;
+            if (!it.isTextArea) continue;
+            const rawStr = typeof it.rawVal === 'string' ? it.rawVal.trim() : it.displayVal;
+            if (!rawStr) continue;
+            seenBody.add(it.apiName);
+            sections.push({
+              label: it.label,
+              html: rawStr,
+              isHtml: it.isRichText || /<[a-z][\s\S]*>/i.test(rawStr)
+            });
+          }
+
+          // Include Summary if present on record but omitted from Full layout
+          if (meta.summary && !seenBody.has('Summary')) {
+            sections.unshift({
+              label: (objFields.Summary && objFields.Summary.label) || 'Summary',
+              html: meta.summary,
+              isHtml: /<[a-z][\s\S]*>/i.test(meta.summary)
+            });
+          }
+
+          // Compute optional standard channel visibility badge (org-agnostic standard Knowledge fields)
+          const chApp = rec.fields.IsVisibleInApp && rec.fields.IsVisibleInApp.value === true;
+          const chCsp = rec.fields.IsVisibleInCsp && rec.fields.IsVisibleInCsp.value === true;
+          const chPkb = rec.fields.IsVisibleInPkb && rec.fields.IsVisibleInPkb.value === true;
+          const chPrm = rec.fields.IsVisibleInPrm && rec.fields.IsVisibleInPrm.value === true;
+          let channelNote = '';
+          if (chApp && !chCsp && !chPkb && !chPrm) {
+            channelNote = 'Internal App Only';
+          } else if (chPkb) {
+            channelNote = 'Public';
+          } else if (chCsp || chPrm) {
+            const parts = [];
+            if (chApp) parts.push('Internal');
+            if (chCsp) parts.push('Customer');
+            if (chPrm) parts.push('Partner');
+            channelNote = parts.join(' · ');
+          }
+
+          const recordTypeName =
+            rec.recordTypeInfo && rec.recordTypeInfo.name && rec.recordTypeInfo.name !== 'Master'
+              ? rec.recordTypeInfo.name
+              : '';
+
+          const full = Object.assign({}, meta, {
+            objectLabel: objInfo.label || 'Knowledge',
+            recordTypeName,
+            channelNote,
+            themeColor: themeInfo.color || '',
+            iconUrl: themeInfo.iconUrl || '',
+            compactFields,
+            sections
+          });
+          kbFullArticleCache.set(kavId, full);
+          return full;
+        }
+      } catch (_) {
+        // Fall through to getRecordWithFields fallback below
+      }
+
+      const schema = await ensureKbObjectFields();
+      const allFields = Array.from(new Set([...schema.coreFields, ...schema.bodyFields]));
+      const raw = await modAuraCall('aura://RecordUiController/ACTION$getRecordWithFields', {
+        recordId: kavId,
+        fields: allFields
+      });
+      const flat = flattenAuraRecord(raw);
+      const meta = mergeKbMeta(Object.assign({}, flat, { kavId }));
+      const compactFields = [];
+      if (meta.articleNumber) compactFields.push({ apiName: 'ArticleNumber', label: 'Article Number', value: meta.articleNumber });
+      if (meta.publishStatus) compactFields.push({ apiName: 'PublishStatus', label: 'Status', value: meta.publishStatus });
+      const sections = [];
+      if (meta.summary) {
+        sections.push({ label: 'Summary', html: meta.summary, isHtml: /<[a-z][\s\S]*>/i.test(meta.summary) });
+      }
+      for (const fFull of schema.bodyFields) {
+        const key = fFull.includes('.') ? fFull.split('.').slice(1).join('.') : fFull;
+        const val = flat[key];
+        if (typeof val === 'string' && val.trim() && val.trim() !== meta.summary) {
+          sections.push({
+            label: (schema.fieldLabels && schema.fieldLabels[key]) || key.replace(/__c$/i, '').replace(/_/g, ' '),
+            html: val.trim(),
+            isHtml: /<[a-z][\s\S]*>/i.test(val)
+          });
+        }
+      }
+      const full = Object.assign({}, meta, {
+        objectLabel: 'Knowledge',
+        recordTypeName: '',
+        channelNote: '',
+        themeColor: '',
+        iconUrl: '',
+        compactFields,
+        sections
+      });
+      kbFullArticleCache.set(kavId, full);
+      return full;
+    }
+
+    function sanitizeKbPreviewHtml(rawHtml, isDark) {
+      if (!rawHtml || typeof rawHtml !== 'string') return '';
+      let html = rawHtml
+        .replace(/<\s*(script|iframe|object|embed|form|style|link|meta|base)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
+        .replace(/<\s*(script|iframe|object|embed|form|style|link|meta|base)\b[^>]*\/?>/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+      if (isDark) {
+        html = html
+          .replace(/color\s*:\s*(?:#(?:0{3,6}|1[0-9a-f]{5}|2[0-9a-f]{5}|3[0-9a-f]{5})|rgb\(\s*[0-6]\d?\s*,\s*[0-6]\d?\s*,\s*[0-6]\d?\s*\)|black)\s*;?/gi, '')
+          .replace(/background(?:-color)?\s*:\s*(?:#(?:f[0-9a-f]{5}|e[0-9a-f]{5}|fff)|rgb\(\s*2[2-5]\d\s*,\s*2[2-5]\d\s*,\s*2[2-5]\d\s*\)|white)\s*;?/gi, 'background-color: var(--sfe-surface-elevated, rgba(255,255,255,0.06));');
+      }
+      return html;
+    }
+
+    function extractCaseIdFromUrl(url) {
+      const m = String(url || '').match(/\/lightning\/r\/Case\/(500[a-zA-Z0-9]{12,15})(?:\/|$|\?)/i);
+      return m ? m[1] : null;
+    }
+
+    function extractKavIdFromUrl(url) {
+      const m = String(url || '').match(/\/lightning\/r\/[^/]*__kav\/(ka[01][a-zA-Z0-9]{12,15})(?:\/|$|\?)/i);
+      return m ? m[1] : null;
+    }
+
+    function harvestAttachedFromDom(caseId) {
+      if (!caseId) return;
+      document.querySelectorAll('.kbResultStencilItemContainer').forEach((row) => {
+        if (!row.querySelector('button[title="Article attached"]')) return;
+        const lookup = row.querySelector('force-lookup[data-recordid], a[href*="/ka"]');
+        const kavId =
+          (lookup && lookup.getAttribute('data-recordid')) ||
+          (lookup && (lookup.getAttribute('href') || '').match(/\/(ka[01][a-zA-Z0-9]{12,15})(?:\/|$|\?)/)?.[1]) ||
+          '';
+        if (kavId) markKbAttachedToCase(caseId, kavId);
+      });
+    }
+
+    async function refreshAttachedArticlesForCase(caseId) {
+      if (!caseId || !/^500/i.test(caseId)) return;
+      harvestAttachedFromDom(caseId);
+      if (kbCaseArticlesUnsupported) return;
+      const last = kbAttachedFetchedAt.get(caseId) || 0;
+      if (Date.now() - last < 30000) return;
+      kbAttachedFetchedAt.set(caseId, Date.now());
+      try {
+        const recs = await modFetchRelatedRecords(
+          caseId,
+          'CaseArticles',
+          ['CaseArticle.Id', 'CaseArticle.KnowledgeArticleId', 'CaseArticle.KnowledgeArticleVersionId'],
+          100
+        );
+        for (const r of recs) {
+          const flat = flattenAuraRecord(r);
+          if (flat.KnowledgeArticleId) markKbAttachedToCase(caseId, flat.KnowledgeArticleId);
+          if (flat.KnowledgeArticleVersionId) markKbAttachedToCase(caseId, flat.KnowledgeArticleVersionId);
+        }
+        scheduleKbUiRefresh(40);
+      } catch (_) {
+        kbCaseArticlesUnsupported = true;
+      }
+    }
+
+    async function resolveCaseTargetsForKnowledge() {
+      let primaryCase = null;
+      const openCasesMap = new Map();
+      const addCase = (caseId, label) => {
+        if (!caseId || !/^500/i.test(caseId)) return;
+        const cleanLabel = String(label || '').trim();
+        const existing = openCasesMap.get(caseId);
+        if (!existing || (!existing.label && cleanLabel)) {
+          openCasesMap.set(caseId, { caseId, label: cleanLabel || existing?.label || caseId });
+        }
+      };
+
+      const directCaseId = extractCaseIdFromUrl(location.pathname);
+      if (directCaseId) {
+        addCase(directCaseId, '');
+        primaryCase = openCasesMap.get(directCaseId);
+      }
+
+      try {
+        const wsParam = new URLSearchParams(location.search || '').get('ws') || '';
+        const wsCaseId = extractCaseIdFromUrl(decodeURIComponent(wsParam));
+        if (wsCaseId) {
+          addCase(wsCaseId, '');
+          if (!primaryCase) primaryCase = openCasesMap.get(wsCaseId);
+        }
+      } catch (_) {}
+
+      if (isConsoleAppActive()) {
+        try {
+          const ws = await getWorkspaceAPI();
+          if (ws) {
+            const [allTabs, focused] = await Promise.all([
+              ws.getAllTabInfo().catch(() => []),
+              ws.getFocusedTabInfo().catch(() => null)
+            ]);
+            const tabList = Array.isArray(allTabs) ? allTabs : [];
+            const visitTab = (t) => {
+              if (!t) return;
+              const cid = (t.recordId && /^500/i.test(t.recordId) ? t.recordId : null) || extractCaseIdFromUrl(t.url);
+              if (cid) addCase(cid, t.title || t.customTitle || '');
+              if (Array.isArray(t.subtabs)) t.subtabs.forEach(visitTab);
+            };
+            tabList.forEach(visitTab);
+
+            if (focused) {
+              const fCid = (focused.recordId && /^500/i.test(focused.recordId) ? focused.recordId : null) || extractCaseIdFromUrl(focused.url);
+              if (fCid) {
+                addCase(fCid, focused.title || '');
+                primaryCase = openCasesMap.get(fCid);
+              } else {
+                const parentWsId = focused.isSubtab ? focused.parentTabId : focused.tabId;
+                const parentWs = tabList.find((t) => t && t.tabId === parentWsId);
+                if (parentWs) {
+                  const pCid = (parentWs.recordId && /^500/i.test(parentWs.recordId) ? parentWs.recordId : null) || extractCaseIdFromUrl(parentWs.url);
+                  if (pCid) {
+                    addCase(pCid, parentWs.title || '');
+                    primaryCase = openCasesMap.get(pCid);
+                  } else if (Array.isArray(parentWs.subtabs)) {
+                    for (const st of parentWs.subtabs) {
+                      const sCid = (st.recordId && /^500/i.test(st.recordId) ? st.recordId : null) || extractCaseIdFromUrl(st.url);
+                      if (sCid) {
+                        addCase(sCid, st.title || '');
+                        primaryCase = openCasesMap.get(sCid);
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      try {
+        document.querySelectorAll('.tabBarItems a[href*="/lightning/r/Case/500"], li.navexConsoleTabItem a[href*="/lightning/r/Case/500"]').forEach((a) => {
+          const cid = extractCaseIdFromUrl(a.getAttribute('href'));
+          if (cid) {
+            const title = (a.getAttribute('title') || a.textContent || '').replace(/Close\s+.*/i, '').trim();
+            addCase(cid, title);
+          }
+        });
+      } catch (_) {}
+
+      const openCases = Array.from(openCasesMap.values());
+      if (!primaryCase && openCases.length === 1) primaryCase = openCases[0];
+      return { primaryCase, openCases };
+    }
+
+    function attachViaAuraActionComponent(caseId, ka0Id, kavId) {
+      return new Promise((resolve, reject) => {
+        if (!window.$A || typeof window.$A.createComponent !== 'function') {
+          return reject(new Error('$A unavailable'));
+        }
+        const attrs = {
+          targetEntityId: caseId,
+          recordId: ka0Id || kavId,
+          kavId: kavId || ka0Id
+        };
+        const runCreate = () => {
+          window.$A.createComponent(
+            'markup://forceKnowledge:KnowledgeArticleVersionAttachArticleAction',
+            attrs,
+            (cmp, status, errMsg) => {
+              if (status !== 'SUCCESS' || !cmp) {
+                return reject(new Error(errMsg || `createComponent ${status}`));
+              }
+              const cleanup = () => {
+                setTimeout(() => { try { cmp.destroy(); } catch (_) {} }, 1500);
+              };
+              try {
+                const methodNames = ['execute', 'invoke', 'run', 'doAction'];
+                try {
+                  const mDefs = cmp.getDef && cmp.getDef().getMethodDefs && cmp.getDef().getMethodDefs();
+                  if (mDefs && typeof mDefs === 'object') {
+                    for (const k of Object.keys(mDefs)) {
+                      if (!methodNames.includes(k)) methodNames.push(k);
+                    }
+                  }
+                } catch (_) {}
+
+                let enqueued = false;
+                const origEnqueue = window.$A.enqueueAction;
+                if (typeof origEnqueue === 'function') {
+                  window.$A.enqueueAction = function () {
+                    enqueued = true;
+                    return origEnqueue.apply(this, arguments);
+                  };
+                }
+                try {
+                  for (const m of methodNames) {
+                    if (typeof cmp[m] === 'function') {
+                      cmp[m]();
+                      if (enqueued) break;
+                    }
+                  }
+                } finally {
+                  if (typeof origEnqueue === 'function') window.$A.enqueueAction = origEnqueue;
+                }
+
+                if (enqueued) {
+                  cleanup();
+                  return resolve(true);
+                }
+
+                let serverAction = null;
+                const candidateActions = ['c.attachArticle', 'c.attachArticles', 'c.attachArticleToCase', 'c.execute'];
+                try {
+                  const ctrlDef = cmp.getDef && cmp.getDef().getControllerDef && cmp.getDef().getControllerDef();
+                  const actionDefs = ctrlDef && (ctrlDef.getActionDefs ? ctrlDef.getActionDefs() : ctrlDef.$actionDefs$);
+                  if (actionDefs && typeof actionDefs === 'object') {
+                    for (const name of Object.keys(actionDefs)) {
+                      if (/attach/i.test(name) && !candidateActions.includes(`c.${name}`)) {
+                        candidateActions.unshift(`c.${name}`);
+                      }
+                    }
+                  }
+                } catch (_) {}
+
+                for (const actName of candidateActions) {
+                  try {
+                    const a = cmp.get(actName);
+                    if (a && typeof a.setParams === 'function') {
+                      serverAction = a;
+                      break;
+                    }
+                  } catch (_) {}
+                }
+
+                if (serverAction) {
+                  serverAction.setParams({
+                    targetEntityId: caseId,
+                    recordId: ka0Id || kavId,
+                    kavId: kavId || ka0Id,
+                    caseId,
+                    articleId: ka0Id || kavId
+                  });
+                  serverAction.setCallback(cmp, (resp) => {
+                    cleanup();
+                    if (resp && resp.getState && resp.getState() === 'SUCCESS') {
+                      resolve(true);
+                    } else {
+                      const errs = resp && resp.getError ? resp.getError() : null;
+                      reject(new Error((errs && errs[0] && errs[0].message) || 'Aura attach failed'));
+                    }
+                  });
+                  window.$A.enqueueAction(serverAction);
+                  return;
+                }
+
+                cleanup();
+                reject(new Error('No executable attach method on Aura component'));
+              } catch (err) {
+                cleanup();
+                reject(err);
+              }
+            }
+          );
+        };
+        if (typeof window.$A.getCallback === 'function') {
+          window.$A.getCallback(runCreate)();
+        } else {
+          runCreate();
+        }
+      });
+    }
+
+    async function attachArticleToCase(caseId, articleInput) {
+      if (!caseId || !/^500/i.test(caseId)) throw new Error('No target Case selected');
+      const base = typeof articleInput === 'string'
+        ? mergeKbMeta(articleInput.startsWith('ka0') ? { knowledgeArticleId: articleInput } : { kavId: articleInput })
+        : mergeKbMeta(articleInput);
+
+      let meta = base;
+      if (meta.kavId && !meta.knowledgeArticleId) {
+        meta = (await hydrateKbArticleMeta(meta.kavId)) || meta;
+      }
+      if (isKbAttachedToCase(caseId, meta)) {
+        showToast('Article is already attached to this Case');
+        scheduleKbUiRefresh(40);
+        return { alreadyAttached: true, meta };
+      }
+
+      let attached = false;
+      let lastErr = null;
+
+      if (meta.kavId && extractCaseIdFromUrl(location.pathname) === caseId) {
+        try {
+          const escId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(meta.kavId) : meta.kavId;
+          const nativeBtn = document.querySelector(
+            `.forceKnowledgeArticleSearchDesktop button.${escId}-actionMenuItem-AttachKnowledgeArticleVersion:not([disabled])`
+          );
+          if (nativeBtn && nativeBtn.offsetParent !== null) {
+            nativeBtn.click();
+            attached = true;
+          }
+        } catch (_) {}
+      }
+
+      if (!attached) {
+        try {
+          await attachViaAuraActionComponent(caseId, meta.knowledgeArticleId, meta.kavId);
+          attached = true;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!attached && kbCapturedAttachActionTemplate) {
+        try {
+          const p = JSON.parse(JSON.stringify(kbCapturedAttachActionTemplate.params || {}));
+          if ('targetEntityId' in p) p.targetEntityId = caseId;
+          if ('caseId' in p) p.caseId = caseId;
+          if ('recordId' in p) p.recordId = meta.knowledgeArticleId || meta.kavId;
+          if ('kavId' in p) p.kavId = meta.kavId || meta.knowledgeArticleId;
+          if ('articleId' in p) p.articleId = meta.knowledgeArticleId || meta.kavId;
+          await modAuraCall(
+            kbCapturedAttachActionTemplate.descriptor,
+            p,
+            kbCapturedAttachActionTemplate.callingDescriptor
+          );
+          attached = true;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!attached) {
+        const ka0 = meta.knowledgeArticleId || meta.kavId;
+        try {
+          await modAuraCall('aura://RecordUiController/ACTION$createRecord', {
+            recordInput: {
+              apiName: 'CaseArticle',
+              fields: { CaseId: caseId, KnowledgeArticleId: ka0 }
+            }
+          });
+          attached = true;
+        } catch (err1) {
+          try {
+            await modAuraCall('aura://RecordUiController/ACTION$createRecord', {
+              apiName: 'CaseArticle',
+              fields: { CaseId: caseId, KnowledgeArticleId: ka0 }
+            });
+            attached = true;
+          } catch (err2) {
+            lastErr = err2 || err1;
+          }
+        }
+      }
+
+      if (!attached) throw lastErr || new Error('Failed to attach Knowledge article');
+
+      markKbAttachedToCase(caseId, meta);
+      scheduleKbUiRefresh(40);
+      const label = meta.articleNumber ? `#${meta.articleNumber}` : (meta.title || meta.kavId);
+      showToast(`Attached ${label} to Case`);
+      try {
+        const refreshEvt = window.$A && window.$A.get && window.$A.get('e.force:refreshView');
+        if (refreshEvt) refreshEvt.fire();
+      } catch (_) {}
+      return { attached: true, meta };
+    }
+
+    function ensureKbStyles() {
+      if (document.getElementById('sfe-kb-styles')) return;
+      const st = document.createElement('style');
+      st.id = 'sfe-kb-styles';
+      st.textContent = `
+        .sfe-kb-svg {
+          display: inline-block;
+          vertical-align: middle;
+          flex-shrink: 0;
+        }
+        .sfe-kb-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          height: 24px;
+          padding: 0 8px;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem);
+          border: 1px solid var(--lwc-colorBorder, #c9c7c5);
+          background: var(--sfe-surface, var(--lwc-colorBackgroundAlt, #ffffff));
+          color: var(--lwc-colorTextIconDefault, var(--lwc-colorTextWeak, #706e6b));
+          font-family: var(--lwc-fontFamily, 'Salesforce Sans', Arial, sans-serif);
+          font-size: 0.75rem;
+          line-height: 1;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .sfe-kb-btn:hover {
+          background: var(--sfe-surface-elevated, var(--lwc-colorBackgroundRowHover, #f3f3f3));
+          color: var(--lwc-brandAccessible, #0176d3);
+        }
+        .sfe-kb-btn-icon {
+          padding: 0;
+          width: 24px;
+          min-width: 24px;
+          height: 24px;
+          box-sizing: border-box;
+        }
+        .sfe-kb-btn-attached {
+          color: #2e844a;
+          cursor: default;
+        }
+        .sfe-kb-btn-attached:hover {
+          background: var(--sfe-surface, var(--lwc-colorBackgroundAlt, #ffffff));
+          color: #2e844a;
+        }
+        .sfe-kb-inline-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          margin-left: auto;
+          flex-shrink: 0;
+          padding-left: 6px;
+        }
+        /* Hide Salesforce's slow native Attach button & row spinner; keep our fast Attach button + native dropdown */
+        .kbResultStencilItemContainer .kbStencilRowAction .slds-spinner_container,
+        .kbResultStencilItemContainer .kbStencilRowAction li:has(button[title="Attach Article"], button[title="Article attached"]) {
+          display: none !important;
+        }
+        .kbResultStencilItemContainer .kbStencilRowAction .slds-grid {
+          align-items: center;
+        }
+        .kbResultStencilItemContainer .kbStencilRowAction:has(.oneActionsDropDown) .sfe-kb-row-caret-placeholder {
+          display: none !important;
+        }
+        .sfe-kb-row-caret-placeholder {
+          margin-left: -1px !important;
+          border-top-left-radius: 0 !important;
+          border-bottom-left-radius: 0 !important;
+        }
+        .kbResultStencilItemContainer .kbStencilRowAction:has(.sfe-kb-row-caret-placeholder, .oneActionsDropDown) .sfe-kb-row-attach {
+          border-top-right-radius: 0 !important;
+          border-bottom-right-radius: 0 !important;
+        }
+        .kbResultStencilItemContainer .kbStencilRowAction:has(.sfe-kb-row-attach) .oneActionsRibbon {
+          margin-left: 0 !important;
+        }
+        .kbResultStencilItemContainer .kbStencilRowAction:has(.sfe-kb-row-attach) .oneActionsDropDown {
+          margin-left: -1px !important;
+          border-top-left-radius: 0 !important;
+          border-bottom-left-radius: 0 !important;
+        }
+        #sfe-kb-preview-popover {
+          position: fixed;
+          z-index: 10001;
+          width: min(460px, calc(100vw - 24px));
+          max-height: 460px;
+          display: flex;
+          flex-direction: column;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem);
+          border: 1px solid var(--lwc-colorBorder, #dddbda);
+          background: var(--sfe-surface, var(--lwc-colorBackgroundAlt, #ffffff));
+          color: var(--lwc-colorTextDefault, #181818);
+          box-shadow: 0 2px 3px 0 rgba(0, 0, 0, 0.16);
+          overflow: hidden;
+          font-family: var(--lwc-fontFamily, 'Salesforce Sans', Arial, sans-serif);
+        }
+        .sfe-kb-popover-header {
+          padding: 12px 14px 10px;
+          border-bottom: 1px solid var(--lwc-colorBorder, #dddbda);
+          background: var(--sfe-surface-elevated, var(--lwc-colorBackground, #f3f3f3));
+          flex-shrink: 0;
+        }
+        .sfe-kb-popover-media {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+        }
+        .sfe-kb-popover-icon {
+          width: 24px;
+          height: 24px;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          margin-top: 2px;
+          background: var(--slds-c-icon-color-background, #eb7092);
+          color: #ffffff;
+          overflow: hidden;
+        }
+        .sfe-kb-popover-icon img {
+          width: 24px;
+          height: 24px;
+          display: block;
+        }
+        .sfe-kb-popover-kicker {
+          font-size: 0.7rem;
+          line-height: 1.2;
+          color: var(--lwc-colorTextWeak, #706e6b);
+          margin-bottom: 2px;
+        }
+        .sfe-kb-popover-title {
+          display: inline-block;
+          font-size: 0.9375rem;
+          font-weight: 700;
+          line-height: 1.3;
+          color: var(--lwc-colorTextLink, #0176d3);
+          text-decoration: none;
+          word-break: break-word;
+        }
+        .sfe-kb-popover-title:hover {
+          text-decoration: underline;
+        }
+        .sfe-kb-popover-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          flex-shrink: 0;
+          margin-left: auto;
+        }
+        .sfe-kb-popover-close {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 22px;
+          height: 22px;
+          padding: 0;
+          border: none;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem);
+          background: transparent;
+          color: var(--lwc-colorTextIconDefault, var(--lwc-colorTextWeak, #706e6b));
+          cursor: pointer;
+        }
+        .sfe-kb-popover-close:hover {
+          background: rgba(127, 127, 127, 0.14);
+          color: var(--lwc-colorTextDefault, #181818);
+        }
+        .sfe-kb-compact-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px 14px;
+          margin-top: 10px;
+          padding-top: 8px;
+          border-top: 1px solid var(--lwc-colorBorder, #dddbda);
+        }
+        .sfe-kb-compact-label {
+          font-size: 0.75rem;
+          line-height: 1.25;
+          color: var(--lwc-colorTextLabel, var(--lwc-colorTextWeak, #444444));
+        }
+        .sfe-kb-compact-val {
+          font-size: 0.8125rem;
+          line-height: 1.3;
+          color: var(--lwc-colorTextDefault, #181818);
+          word-break: break-word;
+        }
+        .sfe-kb-preview-body {
+          padding: 12px 14px;
+          overflow-y: auto;
+          flex: 1;
+          min-height: 0;
+          font-size: 0.8125rem;
+          line-height: 1.5;
+          color: var(--lwc-colorTextDefault, #181818);
+        }
+        .sfe-kb-preview-section {
+          margin-bottom: 12px;
+        }
+        .sfe-kb-preview-section:last-child {
+          margin-bottom: 0;
+        }
+        .sfe-kb-preview-section-label {
+          font-size: 0.75rem;
+          font-weight: 700;
+          color: var(--lwc-colorTextLabel, var(--lwc-colorTextWeak, #444444));
+          margin-bottom: 4px;
+        }
+        .sfe-kb-preview-body img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 0.25rem;
+        }
+        .sfe-kb-preview-body a {
+          color: var(--lwc-colorTextLink, #0176d3);
+        }
+        /* Bare inline paperclip attach button on open Knowledge Console tabs (matches native ▾ and ×) */
+        .sfe-kb-tab-action {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          padding: 0 !important;
+        }
+        .sfe-kb-tab-action:has(+ .slds-col--bump-left),
+        .sfe-kb-tab-action:has(+ .slds-col_bump-left) {
+          margin-left: auto !important;
+        }
+        .sfe-kb-tab-action + .slds-col--bump-left,
+        .sfe-kb-tab-action + .slds-col_bump-left {
+          margin-left: 0 !important;
+        }
+        button.sfe-kb-tab-attach-btn {
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          width: 20px !important;
+          height: 20px !important;
+          min-width: 20px !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          border: none !important;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem) !important;
+          background: transparent !important;
+          box-shadow: none !important;
+          color: var(--sfe-text-muted, var(--lwc-colorTextIconDefault, #706e6b)) !important;
+          cursor: pointer !important;
+        }
+        button.sfe-kb-tab-attach-btn:hover {
+          background: var(--sfe-hover-bg, rgba(127, 127, 127, 0.14)) !important;
+          color: var(--sfe-text, var(--lwc-colorTextDefault, #181818)) !important;
+        }
+        li.tabItem button.sfe-kb-tab-attach-btn.is-attached,
+        li.slds-sub-tabs__item button.sfe-kb-tab-attach-btn.is-attached,
+        button.sfe-kb-tab-attach-btn.is-attached {
+          color: #2e844a !important;
+        }
+        button.sfe-kb-tab-attach-btn .sfe-kb-svg {
+          width: 12px;
+          height: 12px;
+        }
+        .sfe-kb-case-picker {
+          position: fixed;
+          z-index: 10002;
+          min-width: 220px;
+          max-width: 320px;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem);
+          border: 1px solid var(--lwc-colorBorder, #dddbda);
+          background: var(--sfe-surface, var(--lwc-colorBackgroundAlt, #ffffff));
+          color: var(--lwc-colorTextDefault, #181818);
+          box-shadow: 0 2px 3px 0 rgba(0, 0, 0, 0.16);
+          padding: 4px 0;
+        }
+        .sfe-kb-case-picker button {
+          display: block;
+          width: 100%;
+          text-align: left;
+          padding: 7px 12px;
+          border: none;
+          background: transparent;
+          color: var(--lwc-colorTextDefault, #181818);
+          font-size: 0.8125rem;
+          cursor: pointer;
+        }
+        .sfe-kb-case-picker button:hover {
+          background: var(--sfe-surface-elevated, var(--lwc-colorBackgroundRowHover, #f3f3f3));
+        }
+        .sfe-kb-deferred-menu {
+          position: fixed;
+          z-index: 10002;
+          min-width: 140px;
+          padding: 4px 0;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem);
+          border: 1px solid var(--lwc-colorBorder, #dddbda);
+          background: var(--sfe-surface, var(--lwc-colorBackgroundAlt, #ffffff));
+          color: var(--lwc-colorTextWeak, #706e6b);
+          box-shadow: 0 2px 3px 0 rgba(0, 0, 0, 0.16);
+          font-family: var(--lwc-fontFamily, 'Salesforce Sans', Arial, sans-serif);
+          font-size: 0.8125rem;
+        }
+        .sfe-kb-deferred-menu-item {
+          padding: 6px 12px;
+          color: var(--lwc-colorTextWeak, #706e6b);
+          user-select: none;
+        }
+        .sfe-kb-pinned-list {
+          display: block !important;
+          width: 100% !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          list-style: none !important;
+        }
+        .sfe-kb-id-match-item {
+          width: 100% !important;
+          border-bottom: 1px solid var(--lwc-colorBorder, #dddbda);
+        }
+        .sfe-kb-id-match-item > a[role="option"] {
+          display: flex !important;
+          align-items: center !important;
+          gap: 8px !important;
+          padding: 6px 10px !important;
+          text-decoration: none !important;
+          cursor: pointer !important;
+        }
+        .sfe-kb-id-match-item > a[role="option"]:hover {
+          background-color: var(--sfe-hover-bg, var(--lwc-colorBackgroundRowHover, #f3f3f3)) !important;
+        }
+        .sfe-kb-id-match-icon {
+          width: 24px;
+          height: 24px;
+          min-width: 24px;
+          border-radius: var(--lwc-borderRadiusMedium, 0.25rem);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          background: var(--slds-c-icon-color-background, #eb7092);
+          color: #ffffff;
+          overflow: hidden;
+        }
+        .sfe-kb-id-match-icon img {
+          width: 24px;
+          height: 24px;
+          display: block;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(st);
+    }
+
+    function openKbArticleInSubtab(meta) {
+      if (!meta || !meta.kavId) return;
+      const obj = meta.sobjectType || kbObjectName;
+      const url = `/lightning/r/${obj}/${meta.kavId}/view`;
+      if (isConsoleAppActive()) {
+        openTargetAsSubtab({ recordId: meta.kavId, url });
+      } else {
+        window.open(url, '_blank');
+      }
+    }
+
+    function stopNativeTypeaheadEvent(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+    }
+
+    // Hover-Triggered SLDS Article Preview Popover for Typeahead Suggestions
+    function cancelKbHoverTimers() {
+      if (kbHoverOpenTimer) { clearTimeout(kbHoverOpenTimer); kbHoverOpenTimer = null; }
+      if (kbHoverCloseTimer) { clearTimeout(kbHoverCloseTimer); kbHoverCloseTimer = null; }
+    }
+
+    function closeKbPreviewPopover() {
+      cancelKbHoverTimers();
+      kbPreviewCurrentKavId = '';
+      if (kbPreviewPopoverEl) {
+        kbPreviewPopoverEl.remove();
+        kbPreviewPopoverEl = null;
+      }
+    }
+
+    function scheduleKbPreviewClose(delayMs = 180) {
+      if (kbHoverOpenTimer) { clearTimeout(kbHoverOpenTimer); kbHoverOpenTimer = null; }
+      if (kbHoverCloseTimer) clearTimeout(kbHoverCloseTimer);
+      kbHoverCloseTimer = setTimeout(() => {
+        kbHoverCloseTimer = null;
+        closeKbPreviewPopover();
+      }, delayMs);
+    }
+
+    function scheduleKbHoverPreview(anchorEl, kavId, caseId) {
+      if (kbHoverCloseTimer) { clearTimeout(kbHoverCloseTimer); kbHoverCloseTimer = null; }
+      if (kbPreviewPopoverEl && kbPreviewCurrentKavId === kavId) return;
+      if (kbHoverOpenTimer) clearTimeout(kbHoverOpenTimer);
+      kbHoverOpenTimer = setTimeout(() => {
+        kbHoverOpenTimer = null;
+        if (!anchorEl || !anchorEl.isConnected) return;
+        openKbPreviewPopover(anchorEl, kavId, caseId);
+      }, 240);
+    }
+
+    function bindKbHoverPreviewTarget(el, kavId, caseId) {
+      if (!el || el.dataset.sfeHoverBound === kavId) return;
+      el.dataset.sfeHoverBound = kavId;
+      el.addEventListener('mouseenter', () => scheduleKbHoverPreview(el, kavId, caseId));
+      el.addEventListener('mouseleave', () => scheduleKbPreviewClose(180));
+    }
+
+    async function renderKbPreviewIntoElement(popEl, kavId, caseId) {
+      popEl.innerHTML = `
+        <div class="sfe-kb-popover-header">
+          <div class="sfe-kb-popover-media">
+            <div style="flex:1; font-size:0.8125rem; color:var(--lwc-colorTextWeak, #706e6b);">Loading preview…</div>
+            <button type="button" class="sfe-kb-popover-close" data-sfe-kb-close="1" title="Close preview">${KB_ICONS.close}</button>
+          </div>
+        </div>
+      `;
+      const bindClose = () => {
+        const closeBtn = popEl.querySelector('[data-sfe-kb-close="1"]');
+        if (closeBtn) {
+          closeBtn.addEventListener('mousedown', stopNativeTypeaheadEvent, true);
+          closeBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            closeKbPreviewPopover();
+          });
+        }
+      };
+      bindClose();
+
+      try {
+        const full = await fetchKbFullPreview(kavId);
+        if (!popEl.isConnected || kbPreviewCurrentKavId !== kavId) return;
+        if (!full) {
+          popEl.innerHTML = `
+            <div class="sfe-kb-popover-header">
+              <div class="sfe-kb-popover-media">
+                <div style="flex:1; font-size:0.8125rem; color:var(--lwc-colorTextWeak, #706e6b);">Preview unavailable.</div>
+                <button type="button" class="sfe-kb-popover-close" data-sfe-kb-close="1" title="Close preview">${KB_ICONS.close}</button>
+              </div>
+            </div>
+          `;
+          bindClose();
+          return;
+        }
+
+        const dark = isKbDarkThemeActive();
+        const attached = caseId && isKbAttachedToCase(caseId, full);
+        const kickerParts = [full.recordTypeName || full.objectLabel || 'Knowledge', full.channelNote].filter(Boolean);
+        let nativeImgSrc = '';
+        let nativeBg = '';
+        try {
+          const nativeIconImg = document.querySelector(
+            '.forceKnowledgeArticleSearchDesktop .forceEntityIcon img, .slds-icon-standard-knowledge img, li.lookup__item.MRU_SCOPED .forceEntityIcon img'
+          );
+          if (nativeIconImg && nativeIconImg.getAttribute('src')) {
+            nativeImgSrc = nativeIconImg.getAttribute('src');
+            const holder = nativeIconImg.closest('.forceEntityIcon, .slds-icon_container');
+            if (holder) {
+              const bg = getComputedStyle(holder).backgroundColor;
+              if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') nativeBg = bg;
+            }
+          }
+        } catch (_) {}
+        const resolvedIconUrl = nativeImgSrc || full.iconUrl || '';
+        const iconStyle = nativeBg
+          ? ` style="background:${escapeModHtml(nativeBg)};"`
+          : (full.themeColor && /^[0-9a-f]{3,6}$/i.test(full.themeColor)
+              ? ` style="background:#${escapeModHtml(full.themeColor)};"`
+              : '');
+        const iconHtml = resolvedIconUrl
+          ? `<span class="sfe-kb-popover-icon slds-icon_container slds-icon-standard-knowledge"${iconStyle}><img src="${escapeModHtml(resolvedIconUrl)}" alt=""></span>`
+          : `<span class="sfe-kb-popover-icon slds-icon_container slds-icon-standard-knowledge"${iconStyle}>${KB_ICONS.knowledge}</span>`;
+
+        const compactHtml = (full.compactFields || []).length
+          ? `<div class="sfe-kb-compact-grid">
+              ${full.compactFields
+                .map(
+                  (f) => `<div>
+                    <div class="sfe-kb-compact-label">${escapeModHtml(f.label)}</div>
+                    <div class="sfe-kb-compact-val">${escapeModHtml(f.value)}</div>
+                  </div>`
+                )
+                .join('')}
+            </div>`
+          : '';
+
+        const sectionsHtml = (full.sections || [])
+          .map((sec) => {
+            const body = sec.isHtml
+              ? sanitizeKbPreviewHtml(sec.html, dark)
+              : `<p style="margin:0; white-space:pre-wrap;">${escapeModHtml(sec.html)}</p>`;
+            return `<div class="sfe-kb-preview-section">
+              <div class="sfe-kb-preview-section-label">${escapeModHtml(sec.label)}</div>
+              <div>${body}</div>
+            </div>`;
+          })
+          .join('');
+
+        const articleUrl = `/lightning/r/${full.sobjectType || kbObjectName}/${full.kavId}/view`;
+        popEl.innerHTML = `
+          <div class="sfe-kb-popover-header">
+            <div class="sfe-kb-popover-media">
+              ${iconHtml}
+              <div style="min-width:0; flex:1;">
+                <div class="sfe-kb-popover-kicker">${escapeModHtml(kickerParts.join(' · '))}</div>
+                <a class="sfe-kb-popover-title" href="${escapeModHtml(articleUrl)}" data-sfe-kb-open="1">${escapeModHtml(full.title || full.kavId)}</a>
+              </div>
+              <div class="sfe-kb-popover-actions">
+                ${caseId ? `<button type="button" class="sfe-kb-btn sfe-kb-btn-icon ${attached ? 'sfe-kb-btn-attached' : ''}" data-sfe-kb-act="attach" title="${attached ? 'Article attached' : 'Attach Article'}" aria-label="${attached ? 'Article attached' : 'Attach Article'}">${attached ? KB_ICONS.attached : KB_ICONS.attach}</button>` : ''}
+                <button type="button" class="sfe-kb-popover-close" data-sfe-kb-close="1" title="Close preview" aria-label="Close preview">${KB_ICONS.close}</button>
+              </div>
+            </div>
+            ${compactHtml}
+          </div>
+          <div class="sfe-kb-preview-body">
+            ${sectionsHtml || '<div style="color:var(--lwc-colorTextWeak, #706e6b);">No summary or body text fields found on this article.</div>'}
+          </div>
+        `;
+        bindClose();
+
+        const titleLink = popEl.querySelector('[data-sfe-kb-open="1"]');
+        if (titleLink) {
+          titleLink.addEventListener('mousedown', stopNativeTypeaheadEvent, true);
+          titleLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            closeKbPreviewPopover();
+            openKbArticleInSubtab(full);
+          });
+        }
+
+        const attachBtn = popEl.querySelector('button[data-sfe-kb-act="attach"]');
+        if (attachBtn) {
+          attachBtn.addEventListener('mousedown', stopNativeTypeaheadEvent, true);
+          attachBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!caseId || isKbAttachedToCase(caseId, full)) return;
+            attachBtn.disabled = true;
+            try {
+              await attachArticleToCase(caseId, full);
+              attachBtn.className = 'sfe-kb-btn sfe-kb-btn-icon sfe-kb-btn-attached';
+              attachBtn.title = 'Article attached';
+              attachBtn.setAttribute('aria-label', 'Article attached');
+              attachBtn.innerHTML = KB_ICONS.attached;
+            } catch (err) {
+              attachBtn.disabled = false;
+              showToast(`Attach failed: ${err.message || err}`);
+            }
+          });
+        }
+      } catch (err) {
+        if (!popEl.isConnected || kbPreviewCurrentKavId !== kavId) return;
+        popEl.innerHTML = `
+          <div class="sfe-kb-popover-header">
+            <div class="sfe-kb-popover-media">
+              <div style="flex:1; font-size:0.8125rem; color:var(--lwc-colorTextError, #ea001e);">Preview failed: ${escapeModHtml(err.message || String(err))}</div>
+              <button type="button" class="sfe-kb-popover-close" data-sfe-kb-close="1" title="Close preview">${KB_ICONS.close}</button>
+            </div>
+          </div>
+        `;
+        bindClose();
+      }
+    }
+
+    function openKbPreviewPopover(anchorEl, kavId, caseId) {
+      ensureKbStyles();
+      if (kbPreviewPopoverEl && kbPreviewCurrentKavId === kavId) return;
+      closeKbPreviewPopover();
+      kbPreviewCurrentKavId = kavId;
+      const pop = document.createElement('div');
+      pop.id = 'sfe-kb-preview-popover';
+      pop.setAttribute('role', 'dialog');
+      pop.setAttribute('aria-label', 'Knowledge Article Preview');
+      document.body.appendChild(pop);
+      kbPreviewPopoverEl = pop;
+
+      const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: 200, top: 120, right: 240, bottom: 140 };
+      const popW = Math.min(460, window.innerWidth - 24);
+      let left = rect.left - popW - 8;
+      if (left < 12) left = Math.min(window.innerWidth - popW - 12, Math.max(12, rect.right + 8));
+      let top = Math.max(16, Math.min(window.innerHeight - 476, rect.top - 16));
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+
+      pop.addEventListener('mouseenter', () => {
+        if (kbHoverCloseTimer) { clearTimeout(kbHoverCloseTimer); kbHoverCloseTimer = null; }
+      });
+      pop.addEventListener('mouseleave', () => scheduleKbPreviewClose(180));
+      pop.addEventListener('mousedown', (e) => {
+        if (!e.target.closest('a')) e.preventDefault();
+      });
+      renderKbPreviewIntoElement(pop, kavId, caseId);
+    }
+
+    // Surface 1: Native Knowledge Sidebar Typeahead (Instant ID Priority + Attach) & Pre-Load Row Attach
+    function stripKbLeadingZeros(val) {
+      return String(val || '').trim().replace(/^0+/, '');
+    }
+
+    function detectOrgArticleNumberPadLength() {
+      for (const m of kbMetaById.values()) {
+        const num = m && m.articleNumber ? String(m.articleNumber).trim() : '';
+        if (/^\d{5,12}$/.test(num)) return num.length;
+      }
+      return 9;
+    }
+
+    function parseKbArticleIdQuery(rawInput) {
+      const s = String(rawInput || '').trim();
+      if (!s) return null;
+
+      // 1. Salesforce Knowledge Record ID (ka1... KnowledgeArticleVersion or ka0... KnowledgeArticle) or full URL containing one
+      const sfIdMatch = s.match(/(?:^|\/|\b)(ka[01][a-zA-Z0-9]{12,15})(?:\/|\?|$|\b)/);
+      if (sfIdMatch) {
+        const id = sfIdMatch[1];
+        const kind = id.slice(0, 3).toLowerCase() === 'ka0' ? 'ka0' : 'ka1';
+        return { kind, id, cacheKey: `${kind}:${id}` };
+      }
+
+      // 2. Pasted /articles/<Channel>/<UrlName> link
+      const urlNameMatch = s.match(/\/articles\/[^/]+\/([A-Za-z0-9_-]{3,})(?:[/?#]|$)/i);
+      if (urlNameMatch) {
+        const urlName = urlNameMatch[1];
+        return { kind: 'urlName', urlName, cacheKey: `url:${urlName.toLowerCase()}` };
+      }
+
+      // 3. Numeric Article Number (e.g. "000005100", "5100", "#000005100", "KB 5100", "KB#000005100", "KB-5100")
+      const numMatch = s.match(/^(?:#|kb\s*[-#:]?\s*|article\s*[-#:]?\s*)?(\d{3,10})$/i);
+      if (numMatch) {
+        const digits = numMatch[1];
+        if (/^0+$/.test(digits)) return null;
+        const stripped = stripKbLeadingZeros(digits);
+        if (!stripped) return null;
+        const isZeroPrefixed = digits.startsWith('00');
+        return {
+          kind: 'articleNumber',
+          digits,
+          stripped,
+          isZeroPrefixed,
+          cacheKey: `num:${digits}`
+        };
+      }
+
+      return null;
+    }
+
+    function idsMatchSf(a, b) {
+      if (!a || !b) return false;
+      if (a === b) return true;
+      if (a.length === 18 && b.length === 18) return a.toLowerCase() === b.toLowerCase();
+      if ((a.length === 15 || b.length === 15) && a.slice(0, 15) === b.slice(0, 15)) return true;
+      return false;
+    }
+
+    function filterAndRankKbIdCandidates(candidates, parsed) {
+      if (!parsed || !Array.isArray(candidates)) return [];
+      const exact = [];
+      const prefix = [];
+      const seen = new Set();
+      const padLen = detectOrgArticleNumberPadLength();
+
+      for (const item of candidates) {
+        if (!item || !item.kavId || !item.title || seen.has(item.kavId)) continue;
+        if (parsed.kind === 'ka1' || parsed.kind === 'ka0') {
+          if (idsMatchSf(item.kavId, parsed.id) || idsMatchSf(item.knowledgeArticleId, parsed.id)) {
+            seen.add(item.kavId);
+            exact.push(item);
+          }
+        } else if (parsed.kind === 'urlName') {
+          if (item.urlName && item.urlName.toLowerCase() === parsed.urlName.toLowerCase()) {
+            seen.add(item.kavId);
+            exact.push(item);
+          }
+        } else if (parsed.kind === 'articleNumber') {
+          const artNum = String(item.articleNumber || '').trim();
+          if (!artNum) continue;
+          if (stripKbLeadingZeros(artNum) === parsed.stripped) {
+            seen.add(item.kavId);
+            exact.push(item);
+          } else if (parsed.isZeroPrefixed && parsed.digits.length < padLen && artNum.startsWith(parsed.digits)) {
+            seen.add(item.kavId);
+            prefix.push(item);
+          }
+        }
+      }
+      if (exact.length > 0) return exact;
+      return prefix.slice(0, 2);
+    }
+
+    function getResolvedKbIdMatchesSync(parsed) {
+      if (!parsed) return [];
+      if (kbIdQueryCache.has(parsed.cacheKey)) {
+        const cached = kbIdQueryCache.get(parsed.cacheKey);
+        if (Array.isArray(cached) && cached.length > 0) return cached;
+      }
+      return filterAndRankKbIdCandidates(Array.from(kbMetaById.values()), parsed);
+    }
+
+    const KB_TERM_KEY_RE = /(?:^|_)(?:q|term|searchstring|query|searchterm|userquery|keyword|keywords|searchtext|text)$/i;
+
+    function kbDebug(...args) {
+      try {
+        if (window.__SFE_KB_DEBUG__ || localStorage.getItem('sfeKbDebug') === '1') {
+          console.debug('[SFE Knowledge]', ...args);
+        }
+      } catch (_) {}
+    }
+
+    function collectKbTermPaths(obj, needle, path = [], out = []) {
+      if (!obj || typeof obj !== 'object' || !needle) return out;
+      for (const key of Object.keys(obj)) {
+        const val = obj[key];
+        if (typeof val === 'string') {
+          const v = val.trim().toLowerCase();
+          const n = needle.trim().toLowerCase();
+          if (v && n && (v === n || v === `${n}*` || v === `*${n}*` || v.replace(/\*/g, '') === n)) {
+            out.push(path.concat(key));
+          }
+        } else if (val && typeof val === 'object') {
+          collectKbTermPaths(val, needle, path.concat(key), out);
+        }
+      }
+      return out;
+    }
+
+    function setKbPath(obj, path, value) {
+      let cur = obj;
+      for (let i = 0; i < path.length - 1; i++) {
+        cur = cur && cur[path[i]];
+        if (!cur || typeof cur !== 'object') return false;
+      }
+      const last = path[path.length - 1];
+      const prev = cur[last];
+      const wild = typeof prev === 'string' && prev.endsWith('*') && !String(value).endsWith('*');
+      cur[last] = wild ? `${value}*` : value;
+      return true;
+    }
+
+    function replaceKbSearchTermInTemplate(obj, newTerm, caseId, termPaths) {
+      if (!obj || typeof obj !== 'object') return false;
+      // Preferred: exact paths learned from a native search that used the typed text
+      if (Array.isArray(termPaths) && termPaths.length) {
+        let ok = false;
+        for (const p of termPaths) {
+          if (setKbPath(obj, p, newTerm)) ok = true;
+        }
+        if (ok) {
+          return true;
+        }
+      }
+      let replaced = false;
+      for (const key of Object.keys(obj)) {
+        const val = obj[key];
+        if (typeof val === 'string' && KB_TERM_KEY_RE.test(key)) {
+          obj[key] = newTerm;
+          replaced = true;
+        } else if (caseId && typeof val === 'string' && /^(?:recordId|entityId|sourceRecordId)$/i.test(key) && /^500/i.test(val)) {
+          obj[key] = caseId;
+        } else if (val && typeof val === 'object') {
+          if (replaceKbSearchTermInTemplate(val, newTerm, caseId, null)) replaced = true;
+        }
+      }
+      return replaced;
+    }
+
+    function extractKbRecordsFromAuraSearch(rv) {
+      const out = [];
+      const seen = new Set();
+      const pushRec = (rec, fallbackId) => {
+        const id = fallbackId || (rec && (rec.Id || rec.id)) || '';
+        if (!id || !/^ka[01]/i.test(id) || seen.has(id)) return;
+        seen.add(id);
+        out.push(mergeKbMeta(Object.assign({}, rec || {}, { kavId: id })));
+      };
+      if (!rv) return out;
+      const arr = Array.isArray(rv.result) ? rv.result : (Array.isArray(rv.records) ? rv.records : (Array.isArray(rv) ? rv : []));
+      for (const entry of arr) {
+        if (!entry) continue;
+        pushRec(entry.record || entry, entry.recordId);
+      }
+      if (Array.isArray(rv.answers)) {
+        for (const ans of rv.answers) {
+          const recs = ans && ans.data && Array.isArray(ans.data.records) ? ans.data.records : [];
+          for (const e of recs) pushRec(e && e.record ? e.record : e);
+        }
+      }
+      return out;
+    }
+
+    async function tryQueryKbViaGraphql(whereField, eqVal, useLike = false) {
+      if (!whereField || !eqVal) return [];
+      const safeVal = String(eqVal).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      const op = useLike ? 'like' : 'eq';
+      const whereClauses = [
+        `{ PublishStatus: { eq: "Online" }, ${whereField}: { ${op}: "${safeVal}" } }`,
+        `{ ${whereField}: { ${op}: "${safeVal}" } }`
+      ];
+      const gqlDescriptors = [
+        'aura://RecordUiController/ACTION$executeGraphQL',
+        'aura://GraphqlController/ACTION$executeGraphql'
+      ];
+      for (const whereExpr of whereClauses) {
+        const gql = `query KbExactId { uiapi { query { ${kbObjectName}(where: ${whereExpr}, first: 5) { edges { node { Id ArticleNumber { value } Title { value } Summary { value } UrlName { value } KnowledgeArticleId { value } } } } } } }`;
+        for (const desc of gqlDescriptors) {
+          try {
+            const rv = await modAuraCall(desc, {
+              queryInput: { operationName: 'KbExactId', query: gql, variables: {} }
+            });
+            const edges =
+              rv?.data?.uiapi?.query?.[kbObjectName]?.edges ||
+              rv?.uiapi?.query?.[kbObjectName]?.edges ||
+              [];
+            if (!edges.length) continue;
+            const out = [];
+            for (const edge of edges) {
+              const n = edge && edge.node;
+              if (!n || !n.Id) continue;
+              out.push(
+                mergeKbMeta({
+                  kavId: n.Id,
+                  articleNumber: n.ArticleNumber?.value || '',
+                  title: n.Title?.value || '',
+                  summary: n.Summary?.value || '',
+                  urlName: n.UrlName?.value || '',
+                  knowledgeArticleId: n.KnowledgeArticleId?.value || ''
+                })
+              );
+            }
+            if (out.length) {
+              kbDebug('graphql hit', desc, whereExpr, out.length);
+              return out;
+            }
+          } catch (err) {
+            kbDebug('graphql failed', desc, whereExpr, err && err.message);
+          }
+        }
+      }
+      return [];
+    }
+
+    async function runKbLookupSearchTerm(term, caseId) {
+      const q = String(term || '').trim();
+      if (!q) return [];
+      const collected = [];
+      const seen = new Set();
+      const addAll = (arr) => {
+        for (const it of arr) {
+          if (it && it.kavId && !seen.has(it.kavId)) {
+            seen.add(it.kavId);
+            collected.push(it);
+          }
+        }
+      };
+
+      if (kbCapturedSearchActionTemplate && kbCapturedSearchActionTemplate.termPaths && kbCapturedSearchActionTemplate.termPaths.length) {
+        try {
+          const cloned = JSON.parse(JSON.stringify(kbCapturedSearchActionTemplate.params));
+          if (replaceKbSearchTermInTemplate(cloned, q, caseId, kbCapturedSearchActionTemplate.termPaths)) {
+            const rv = await modAuraCall(
+              kbCapturedSearchActionTemplate.descriptor,
+              cloned,
+              kbCapturedSearchActionTemplate.callingDescriptor
+            );
+            const got = extractKbRecordsFromAuraSearch(rv);
+            kbDebug('template replay', q, got.length);
+            addAll(got);
+          }
+        } catch (err) {
+          kbDebug('template replay failed', err && err.message);
+        }
+      }
+
+      const prefix = 'serviceComponent://ui.search.components.forcesearch.scopedresultsdataprovider.ScopedResultsDataProviderController/ACTION$';
+      const scopeMap = kbCapturedScopeMap || {
+        id: kbObjectName,
+        name: kbObjectName,
+        keyPrefix: 'ka1',
+        nameField: 'Title'
+      };
+
+      // Primary: ScopedResultsDataProviderController/ACTION$getItems using exact server pa schema
+      if (!collected.length) {
+        const getItemsVariants = [
+          {
+            scopeMap,
+            term: q,
+            pageSize: 12,
+            currentPage: 1,
+            sortBy: null,
+            enableRowActions: false,
+            context: { searchSource: 'COMPONENT', disableSpellCorrection: false },
+            withSpellCorrection: true,
+            withSearchContext: [kbObjectName],
+            configurationName: 'KnowledgeComponentSearch'
+          },
+          {
+            scopeMap,
+            term: q,
+            pageSize: 12,
+            currentPage: 1,
+            sortBy: [],
+            enableRowActions: false,
+            context: {},
+            withSpellCorrection: true,
+            withSearchContext: [kbObjectName],
+            configurationName: ''
+          }
+        ];
+        for (const payload of getItemsVariants) {
+          try {
+            const rv = await modAuraCall(`${prefix}getItems`, payload);
+            const got = extractKbRecordsFromAuraSearch(rv);
+            kbDebug('getItems direct', q, got.length);
+            addAll(got);
+            if (collected.length) break;
+          } catch (err) {
+            kbDebug('getItems direct failed', q, err && err.message);
+          }
+        }
+      }
+
+      // Secondary: ScopedResultsDataProviderController/ACTION$getLookupItems using exact server pa schema
+      if (!collected.length) {
+        const lookupTerms = Array.from(new Set([q, q.endsWith('*') ? q : `${q}*`]));
+        for (const t of lookupTerms) {
+          try {
+            const rv = await modAuraCall(`${prefix}getLookupItems`, {
+              scope: kbObjectName,
+              term: t,
+              pageSize: 12,
+              currentPage: 1,
+              sortBy: null,
+              enableRowActions: false,
+              source: '',
+              field: '',
+              recordId: caseId || '',
+              contextId: caseId || '',
+              additionalFields: ['ArticleNumber', 'Summary', 'KnowledgeArticleId', 'UrlName'],
+              dependentFieldBindings: {},
+              additionalContext: {}
+            });
+            const got = extractKbRecordsFromAuraSearch(rv);
+            kbDebug('getLookupItems direct', t, got.length);
+            addAll(got);
+            if (collected.length) break;
+          } catch (err) {
+            kbDebug('getLookupItems direct failed', t, err && err.message);
+          }
+        }
+      }
+
+      return collected;
+    }
+
+    async function lookupKbArticlesByIdentifier(parsed, caseId) {
+      if (!parsed) return [];
+      if (kbIdQueryCache.has(parsed.cacheKey)) {
+        const cached = kbIdQueryCache.get(parsed.cacheKey);
+        if (Array.isArray(cached) && cached.length) return cached;
+      }
+      if (kbIdInFlight.has(parsed.cacheKey)) return kbIdInFlight.get(parsed.cacheKey);
+
+      const memExact = filterAndRankKbIdCandidates(Array.from(kbMetaById.values()), parsed);
+      if (
+        memExact.length > 0 &&
+        (parsed.kind !== 'articleNumber' || stripKbLeadingZeros(memExact[0].articleNumber) === parsed.stripped)
+      ) {
+        kbIdQueryCache.set(parsed.cacheKey, memExact);
+        return memExact;
+      }
+
+      const promise = (async () => {
+        try {
+          if (parsed.kind === 'ka1') {
+            const meta = await hydrateKbArticleMeta(parsed.id);
+            const matched = meta && meta.kavId && meta.title ? [meta] : [];
+            if (matched.length) kbIdQueryCache.set(parsed.cacheKey, matched);
+            return matched;
+          }
+
+          if (parsed.kind === 'ka0') {
+            const gqlHits = await tryQueryKbViaGraphql('KnowledgeArticleId', parsed.id);
+            const matched = filterAndRankKbIdCandidates([...gqlHits, ...Array.from(kbMetaById.values())], parsed);
+            if (matched.length) kbIdQueryCache.set(parsed.cacheKey, matched);
+            return matched;
+          }
+
+          if (parsed.kind === 'urlName') {
+            const [gqlHits, soslHits] = await Promise.all([
+              tryQueryKbViaGraphql('UrlName', parsed.urlName),
+              runKbLookupSearchTerm(parsed.urlName.replace(/[-_]+/g, ' '), caseId)
+            ]);
+            const combined = [...gqlHits, ...soslHits];
+            await hydrateKbArticlesBatch(combined, 8);
+            let matched = filterAndRankKbIdCandidates(combined, parsed);
+            if (!matched.length && combined.length === 1 && combined[0].title) matched = [combined[0]];
+            if (matched.length) kbIdQueryCache.set(parsed.cacheKey, matched);
+            return matched;
+          }
+
+          if (parsed.kind === 'articleNumber') {
+            const padLen = detectOrgArticleNumberPadLength();
+            const padded = parsed.stripped.padStart(padLen, '0');
+            const terms = new Set();
+            const tasks = [tryQueryKbViaGraphql('ArticleNumber', padded)];
+            if (parsed.isZeroPrefixed && parsed.digits.length < padLen) {
+              tasks.push(tryQueryKbViaGraphql('ArticleNumber', `${parsed.digits}%`, true));
+              terms.add(`${parsed.digits}*`);
+              terms.add(padded);
+            } else {
+              terms.add(padded);
+              if (parsed.digits !== padded) terms.add(parsed.digits);
+            }
+
+            for (const t of terms) tasks.push(runKbLookupSearchTerm(t, caseId));
+            const settled = await Promise.all(tasks);
+            const combined = [];
+            const seen = new Set();
+            for (const group of settled) {
+              for (const item of group || []) {
+                if (item && item.kavId && !seen.has(item.kavId)) {
+                  seen.add(item.kavId);
+                  combined.push(item);
+                }
+              }
+            }
+            if (combined.length) {
+              await hydrateKbArticlesBatch(combined, 10);
+            }
+            const matched = filterAndRankKbIdCandidates([...combined, ...Array.from(kbMetaById.values())], parsed);
+            if (matched.length) kbIdQueryCache.set(parsed.cacheKey, matched);
+            return matched;
+          }
+
+          return [];
+        } finally {
+          kbIdInFlight.delete(parsed.cacheKey);
+        }
+      })();
+
+      kbIdInFlight.set(parsed.cacheKey, promise);
+      return promise;
+    }
+
+    function getKbSuggestionTileIconHtml() {
+      try {
+        const nativeIconImg = document.querySelector(
+          '.forceKnowledgeArticleSearchDesktop .forceEntityIcon img, .slds-icon-standard-knowledge img, li.lookup__item.MRU_SCOPED .forceEntityIcon img'
+        );
+        if (nativeIconImg && nativeIconImg.getAttribute('src')) {
+          const holder = nativeIconImg.closest('.forceEntityIcon, .slds-icon_container');
+          const bg = holder ? getComputedStyle(holder).backgroundColor : '';
+          const styleAttr = bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)'
+            ? ` style="background:${escapeModHtml(bg)};"`
+            : '';
+          return `<span class="sfe-kb-id-match-icon slds-icon_container slds-icon-standard-knowledge"${styleAttr}><img src="${escapeModHtml(nativeIconImg.getAttribute('src'))}" alt=""></span>`;
+        }
+      } catch (_) {}
+      return `<span class="sfe-kb-id-match-icon slds-icon_container slds-icon-standard-knowledge">${KB_ICONS.knowledge}</span>`;
+    }
+
+    function dismissForcedKbAutocomplete(widget) {
+      if (!widget) return;
+      const acList = widget.querySelector('.uiAutocompleteList');
+      if (acList && acList.dataset.sfeForcedVisible === '1') {
+        acList.dataset.sfeForcedVisible = '';
+        acList.classList.remove('visible');
+        acList.classList.add('invisible');
+      }
+    }
+
+    function syncKbPinnedIdSuggestions(widget, caseId) {
+      if (!widget) return;
+      const input = widget.querySelector('input.uiInputTextForAutocomplete');
+      const acList = widget.querySelector('.uiAutocompleteList');
+      if (!input || !acList) return;
+
+      const listContent = acList.querySelector('.listContent') || acList;
+      const nativeUl = acList.querySelector('ul.lookup__list:not(.sfe-kb-pinned-list)');
+      const parsed = parseKbArticleIdQuery(input.value);
+      const matches = parsed ? getResolvedKbIdMatchesSync(parsed) : [];
+
+      // Restore any previously deduped native rows whose article is no longer pinned
+      const pinnedIds = new Set(matches.map((m) => m.kavId));
+      const pinnedTitles = new Set(matches.map((m) => (m.title || '').trim().toLowerCase()).filter(Boolean));
+      if (nativeUl) {
+        nativeUl.querySelectorAll('li.lookup__item.MRU_SCOPED').forEach((li) => {
+          const nameSpan = li.querySelector('span.mruName');
+          const tLower = ((nameSpan && (nameSpan.getAttribute('title') || nameSpan.textContent)) || '').trim().toLowerCase();
+          const rowKavId = tLower ? kbTitleToKavId.get(tLower) : '';
+          const isDup = (rowKavId && pinnedIds.has(rowKavId)) || (tLower && pinnedTitles.has(tLower));
+          if (isDup) {
+            li.dataset.sfeKbDeduped = '1';
+            li.style.display = 'none';
+          } else if (li.dataset.sfeKbDeduped === '1') {
+            li.dataset.sfeKbDeduped = '';
+            li.style.removeProperty('display');
+          }
+        });
+      }
+
+      let pinnedUl = listContent.querySelector(':scope > ul.sfe-kb-pinned-list');
+      if (!parsed || !matches.length) {
+        if (pinnedUl) pinnedUl.remove();
+        dismissForcedKbAutocomplete(widget);
+        return;
+      }
+
+      if (!pinnedUl) {
+        pinnedUl = document.createElement('ul');
+        pinnedUl.className = 'lookup__list sfe-kb-pinned-list';
+        pinnedUl.setAttribute('role', 'listbox');
+        listContent.insertBefore(pinnedUl, listContent.firstChild);
+      } else if (listContent.firstElementChild !== pinnedUl) {
+        listContent.insertBefore(pinnedUl, listContent.firstChild);
+      }
+
+      const stamp = matches
+        .map((m) => `${m.kavId}|${m.articleNumber || ''}|${m.title || ''}|${caseId}|${caseId && isKbAttachedToCase(caseId, m) ? 1 : 0}`)
+        .join(';;');
+
+      if (pinnedUl.dataset.sfeStamp !== stamp) {
+        pinnedUl.dataset.sfeStamp = stamp;
+        pinnedUl.innerHTML = '';
+        const iconHtml = getKbSuggestionTileIconHtml();
+
+        for (const item of matches) {
+          const li = document.createElement('li');
+          li.className = 'lookup__item default uiAutocompleteOption forceSearchInputDesktopOption sfe-kb-id-match-item';
+          li.setAttribute('role', 'presentation');
+          const attached = Boolean(caseId && isKbAttachedToCase(caseId, item));
+          const subText = item.articleNumber ? `#${item.articleNumber}` : item.kavId;
+
+          li.innerHTML = `
+            <a role="option" href="javascript:void(0);" tabindex="-1">
+              ${iconHtml}
+              <div style="min-width:0; flex:1;">
+                <div class="slds-grid"><span class="mruName slds-truncate" style="font-size:0.8125rem; line-height:1.3;" title="${escapeModHtml(item.title || item.kavId)}">${escapeModHtml(item.title || item.kavId)}</span></div>
+                <div class="secondaryLabel mruDescription slds-truncate" style="font-size:0.75rem; line-height:1.25;">${escapeModHtml(subText)}</div>
+              </div>
+              ${caseId ? `<span class="sfe-kb-inline-actions" data-sfe-kb-kav-id="${escapeModHtml(item.kavId)}"><button type="button" class="sfe-kb-btn sfe-kb-btn-icon ${attached ? 'sfe-kb-btn-attached' : ''}" data-sfe-ta-act="attach" title="${attached ? 'Article attached' : 'Attach Article'}">${attached ? KB_ICONS.attached : KB_ICONS.attach}</button></span>` : ''}
+            </a>
+          `;
+
+          bindKbHoverPreviewTarget(li, item.kavId, caseId);
+
+          const anchor = li.querySelector('a[role="option"]');
+          anchor.addEventListener('mousedown', (e) => {
+            if (!e.target.closest('button')) e.preventDefault();
+          });
+          anchor.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            stopNativeTypeaheadEvent(e);
+            closeKbPreviewPopover();
+            dismissForcedKbAutocomplete(widget);
+            try { input.blur(); } catch (_) {}
+            openKbArticleInSubtab(item);
+          });
+
+          const attBtn = li.querySelector('[data-sfe-ta-act="attach"]');
+          if (attBtn) {
+            attBtn.addEventListener('mousedown', stopNativeTypeaheadEvent, true);
+            attBtn.addEventListener('click', async (e) => {
+              stopNativeTypeaheadEvent(e);
+              if (!caseId || isKbAttachedToCase(caseId, item)) return;
+              attBtn.disabled = true;
+              attBtn.textContent = '…';
+              try {
+                await attachArticleToCase(caseId, item);
+                attBtn.className = 'sfe-kb-btn sfe-kb-btn-icon sfe-kb-btn-attached';
+                attBtn.title = 'Article attached';
+                attBtn.innerHTML = KB_ICONS.attached;
+              } catch (err) {
+                attBtn.disabled = false;
+                attBtn.innerHTML = KB_ICONS.attach;
+                showToast(`Attach failed: ${err.message || err}`);
+              }
+            }, true);
+          }
+
+          pinnedUl.appendChild(li);
+        }
+      }
+
+      // Ensure dropdown container is visible if input is focused and native typeahead returned 0 items
+      if (document.activeElement === input && (acList.classList.contains('invisible') || acList.classList.contains('slds-hide'))) {
+        acList.dataset.sfeForcedVisible = '1';
+        acList.classList.remove('invisible', 'slds-hide');
+        acList.classList.add('visible');
+      }
+    }
+
+    const kbInputTriggerFns = new WeakMap();
+
+    function bindKbSearchInputForIdPriority(widget) {
+      if (!widget) return;
+      const input = widget.querySelector('input.uiInputTextForAutocomplete');
+      if (!input || kbBoundSearchInputs.has(input)) return;
+      kbBoundSearchInputs.add(input);
+
+      const triggerLookup = () => {
+        if (!isKnowledgeQuickAttachEnabled()) return;
+        const caseId = extractCaseIdFromUrl(location.pathname) || '';
+        kbMutatingDom = true;
+        try {
+          syncKbPinnedIdSuggestions(widget, caseId);
+        } finally {
+          kbMutatingDom = false;
+        }
+        const parsed = parseKbArticleIdQuery(input.value);
+        if (!parsed) return;
+        const cached = kbIdQueryCache.get(parsed.cacheKey);
+        if (Array.isArray(cached) && cached.length) return;
+
+        if (kbIdInputDebounceTimer) clearTimeout(kbIdInputDebounceTimer);
+        kbIdInputDebounceTimer = setTimeout(async () => {
+          kbIdInputDebounceTimer = null;
+          const currentParsed = parseKbArticleIdQuery(input.value);
+          if (!currentParsed || currentParsed.cacheKey !== parsed.cacheKey) return;
+          const liveCaseId = extractCaseIdFromUrl(location.pathname) || '';
+          const found = await lookupKbArticlesByIdentifier(currentParsed, liveCaseId);
+          if (!widget.isConnected || !found.length) return;
+          const afterParsed = parseKbArticleIdQuery(input.value);
+          if (!afterParsed || afterParsed.cacheKey !== currentParsed.cacheKey) return;
+          kbMutatingDom = true;
+          try {
+            syncKbPinnedIdSuggestions(widget, extractCaseIdFromUrl(location.pathname) || '');
+          } finally {
+            kbMutatingDom = false;
+          }
+        }, 65);
+      };
+
+      kbInputTriggerFns.set(input, triggerLookup);
+      input.addEventListener('input', triggerLookup);
+      input.addEventListener('focus', triggerLookup);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          dismissForcedKbAutocomplete(widget);
+        }
+      });
+      input.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (document.activeElement !== input) {
+            dismissForcedKbAutocomplete(widget);
+          }
+        }, 160);
+      });
+
+      if (String(input.value || '').trim()) {
+        triggerLookup();
+      }
+    }
+
+    function enhanceNativeKnowledgeRows(widget, caseId) {
+      const { cfg } = getKbSettings();
+      if (!cfg.enhanceNativeSearch) return;
+
+      bindKbSearchInputForIdPriority(widget);
+      syncKbPinnedIdSuggestions(widget, caseId);
+
+      // 1a. Live typeahead suggestions (hover preview + monocolor paperclip attach)
+      const list = widget.querySelector('.uiAutocompleteList ul.lookup__list:not(.sfe-kb-pinned-list)');
+      if (list) {
+        list.querySelectorAll('li.lookup__item.MRU_SCOPED').forEach((li) => {
+          const nameSpan = li.querySelector('span.mruName');
+          const title = ((nameSpan && (nameSpan.getAttribute('title') || nameSpan.textContent)) || '').trim();
+          const kavId = title ? kbTitleToKavId.get(title.toLowerCase()) : '';
+          if (!kavId) return;
+
+          const anchor = li.querySelector('a[role="option"]');
+          if (!anchor) return;
+          bindKbHoverPreviewTarget(li, kavId, caseId);
+
+          if (!caseId) return;
+          let cluster = anchor.querySelector('.sfe-kb-inline-actions');
+          const attached = isKbAttachedToCase(caseId, kavId);
+          if (!cluster) {
+            anchor.style.display = 'flex';
+            anchor.style.alignItems = 'center';
+            cluster = document.createElement('span');
+            cluster.className = 'sfe-kb-inline-actions';
+            cluster.dataset.sfeKbKavId = kavId;
+            cluster.innerHTML = `<button type="button" class="sfe-kb-btn sfe-kb-btn-icon ${attached ? 'sfe-kb-btn-attached' : ''}" data-sfe-ta-act="attach" title="${attached ? 'Article attached' : 'Attach Article'}">${attached ? KB_ICONS.attached : KB_ICONS.attach}</button>`;
+            const attBtn = cluster.querySelector('[data-sfe-ta-act="attach"]');
+            attBtn.addEventListener('mousedown', stopNativeTypeaheadEvent, true);
+            attBtn.addEventListener('click', async (e) => {
+              stopNativeTypeaheadEvent(e);
+              if (!caseId || isKbAttachedToCase(caseId, kavId)) return;
+              attBtn.disabled = true;
+              attBtn.textContent = '…';
+              try {
+                await attachArticleToCase(caseId, { kavId, title });
+                attBtn.className = 'sfe-kb-btn sfe-kb-btn-icon sfe-kb-btn-attached';
+                attBtn.title = 'Article attached';
+                attBtn.innerHTML = KB_ICONS.attached;
+              } catch (err) {
+                attBtn.disabled = false;
+                attBtn.innerHTML = KB_ICONS.attach;
+                showToast(`Attach failed: ${err.message || err}`);
+              }
+            }, true);
+            anchor.appendChild(cluster);
+          } else {
+            const attBtn = cluster.querySelector('[data-sfe-ta-act="attach"]');
+            if (attBtn && attached) {
+              attBtn.className = 'sfe-kb-btn sfe-kb-btn-icon sfe-kb-btn-attached';
+              attBtn.title = 'Article attached';
+              attBtn.innerHTML = KB_ICONS.attached;
+            }
+          }
+        });
+      }
+
+      // 1b. Finished search result rows: permanent instant paperclip Attach button paired cleanly with native dropdown
+      widget.querySelectorAll('.kbResultStencilItemContainer').forEach((row) => {
+        const lookup = row.querySelector('force-lookup[data-recordid], a[href*="/ka"]');
+        const kavId =
+          (lookup && lookup.getAttribute('data-recordid')) ||
+          (lookup && (lookup.getAttribute('href') || '').match(/\/(ka[01][a-zA-Z0-9]{12,15})(?:\/|$|\?)/)?.[1]) ||
+          '';
+        if (!kavId) return;
+        const titleEl = row.querySelector('h3.titleHeading a, .itemTitle');
+        const title = (titleEl && titleEl.textContent || '').trim();
+        if (title) mergeKbMeta({ kavId, title });
+        if (!caseId) return;
+        if (row.querySelector('button[title="Article attached"]')) {
+          markKbAttachedToCase(caseId, kavId);
+        }
+
+        const attached = isKbAttachedToCase(caseId, kavId);
+        const dropDownLi = row.querySelector('.kbStencilRowAction .oneActionsDropDown');
+        const targetH = (dropDownLi && dropDownLi.offsetHeight > 16 ? dropDownLi.offsetHeight : 24);
+        const actionSlot = row.querySelector('.kbStencilRowAction .slds-grid') || row.querySelector('.kbStencilRowAction') || row;
+        let btn = row.querySelector('.sfe-kb-row-attach');
+        let caretBtn = row.querySelector('.sfe-kb-row-caret-placeholder');
+
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `sfe-kb-btn sfe-kb-btn-icon sfe-kb-row-attach ${attached ? 'sfe-kb-btn-attached' : ''}`;
+          btn.dataset.sfeKbKavId = kavId;
+          btn.title = attached ? 'Article attached' : 'Attach Article';
+          btn.innerHTML = attached ? KB_ICONS.attached : KB_ICONS.attach;
+          btn.style.height = `${targetH}px`;
+          btn.style.width = `${targetH}px`;
+          btn.style.minWidth = `${targetH}px`;
+          btn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!caseId || isKbAttachedToCase(caseId, kavId)) return;
+            btn.disabled = true;
+            btn.textContent = '…';
+            try {
+              await attachArticleToCase(caseId, { kavId, title });
+              btn.classList.add('sfe-kb-btn-attached');
+              btn.title = 'Article attached';
+              btn.innerHTML = KB_ICONS.attached;
+            } catch (err) {
+              btn.disabled = false;
+              btn.innerHTML = KB_ICONS.attach;
+              showToast(`Attach failed: ${err.message || err}`);
+            }
+          });
+          actionSlot.prepend(btn);
+        } else {
+          if (btn.style.height !== `${targetH}px`) {
+            btn.style.height = `${targetH}px`;
+            btn.style.width = `${targetH}px`;
+            btn.style.minWidth = `${targetH}px`;
+          }
+          if (attached && !btn.classList.contains('sfe-kb-btn-attached')) {
+            btn.classList.add('sfe-kb-btn-attached');
+            btn.title = 'Article attached';
+            btn.innerHTML = KB_ICONS.attached;
+          }
+        }
+
+        if (!dropDownLi && !caretBtn) {
+          caretBtn = document.createElement('button');
+          caretBtn.type = 'button';
+          caretBtn.className = 'sfe-kb-btn sfe-kb-btn-icon sfe-kb-row-caret-placeholder';
+          caretBtn.title = 'Show more actions';
+          caretBtn.innerHTML = KB_ICONS.caret;
+          caretBtn.style.height = `${targetH}px`;
+          caretBtn.style.width = `${targetH}px`;
+          caretBtn.style.minWidth = `${targetH}px`;
+          caretBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const existingMenu = document.querySelector('.sfe-kb-deferred-menu');
+            if (existingMenu) {
+              existingMenu.remove();
+              if (caretBtn.dataset.sfeWaiting === '1') {
+                caretBtn.dataset.sfeWaiting = '';
+                return;
+              }
+            }
+            const nativeNow = row.querySelector('.kbStencilRowAction .oneActionsDropDown a[role="button"], .kbStencilRowAction .oneActionsDropDown button');
+            if (nativeNow) {
+              caretBtn.remove();
+              nativeNow.click();
+              return;
+            }
+
+            caretBtn.dataset.sfeWaiting = '1';
+            const menu = document.createElement('div');
+            menu.className = 'sfe-kb-deferred-menu';
+            menu.setAttribute('role', 'menu');
+            menu.innerHTML = '<div class="sfe-kb-deferred-menu-item" role="menuitem" aria-disabled="true">Loading…</div>';
+            document.body.appendChild(menu);
+
+            const rect = caretBtn.getBoundingClientRect();
+            const menuW = menu.offsetWidth || 140;
+            const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rect.right - menuW));
+            const top = Math.min(window.innerHeight - 48, rect.bottom + 2);
+            menu.style.left = `${Math.round(left)}px`;
+            menu.style.top = `${Math.round(top)}px`;
+
+            const started = Date.now();
+            const poll = () => {
+              if (!menu.isConnected) {
+                caretBtn.dataset.sfeWaiting = '';
+                return;
+              }
+              const nativeTrigger = row.querySelector('.kbStencilRowAction .oneActionsDropDown a[role="button"], .kbStencilRowAction .oneActionsDropDown button');
+              if (nativeTrigger) {
+                menu.remove();
+                caretBtn.remove();
+                nativeTrigger.click();
+                return;
+              }
+              if (Date.now() - started > 5000 || !row.isConnected) {
+                const item = menu.querySelector('.sfe-kb-deferred-menu-item');
+                if (item) item.textContent = 'No actions available';
+                caretBtn.dataset.sfeWaiting = '';
+                return;
+              }
+              setTimeout(poll, 80);
+            };
+            poll();
+          });
+          btn.insertAdjacentElement('afterend', caretBtn);
+        } else if (dropDownLi && caretBtn) {
+          caretBtn.remove();
+        }
+      });
+    }
+
+    function observeNativeKnowledgeWidget(widget) {
+      if (!widget || kbObservedNativeWidgets.has(widget) || typeof MutationObserver !== 'function') return;
+      if (!kbNativeWidgetObserver) {
+        kbNativeWidgetObserver = new MutationObserver(() => {
+          if (kbMutatingDom || !isKnowledgeQuickAttachEnabled() || kbRafScheduled) return;
+          kbRafScheduled = true;
+          requestAnimationFrame(() => {
+            kbRafScheduled = false;
+            if (!isKnowledgeQuickAttachEnabled()) return;
+            const activeCaseId = extractCaseIdFromUrl(location.pathname) || '';
+            kbMutatingDom = true;
+            try {
+              document.querySelectorAll('.forceKnowledgeArticleSearchDesktop').forEach((w) => {
+                enhanceNativeKnowledgeRows(w, activeCaseId);
+              });
+            } finally {
+              kbMutatingDom = false;
+            }
+          });
+        });
+      }
+      try {
+        kbObservedNativeWidgets.add(widget);
+        kbNativeWidgetObserver.observe(widget, { childList: true, subtree: true });
+      } catch (_) {}
+    }
+
+    // Surface 2: "Attach to Case" Button on Open Knowledge__kav Pages/Subtabs
+    function closeKbCasePicker() {
+      document.querySelectorAll('.sfe-kb-case-picker, .sfe-kb-deferred-menu').forEach((el) => el.remove());
+    }
+
+    function openKbCasePicker(anchorEl, openCases, kavId, onAttached) {
+      closeKbCasePicker();
+      const picker = document.createElement('div');
+      picker.className = 'sfe-kb-case-picker';
+      const header = document.createElement('div');
+      header.style.cssText = 'padding:5px 12px; font-size:0.7rem; font-weight:700; color:var(--lwc-colorTextWeak, #706e6b); border-bottom:1px solid var(--lwc-colorBorder, #dddbda);';
+      header.textContent = 'Attach to open Case';
+      picker.appendChild(header);
+
+      for (const c of openCases) {
+        const btn = document.createElement('button');
+        const att = isKbAttachedToCase(c.caseId, kavId);
+        const rawLbl = String(c.label || c.caseId).trim();
+        const displayLbl = /^case\b/i.test(rawLbl) ? rawLbl : `Case ${rawLbl}`;
+        btn.style.cssText = `display:flex; align-items:center; gap:6px;${att ? ' color:#2e844a;' : ''}`;
+        btn.innerHTML = `${att ? KB_ICONS.attached : KB_ICONS.attach}<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeModHtml(displayLbl)}</span>`;
+        btn.addEventListener('click', async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          closeKbCasePicker();
+          try {
+            await attachArticleToCase(c.caseId, kavId);
+            if (typeof onAttached === 'function') onAttached(c.caseId);
+          } catch (err) {
+            showToast(`Attach failed: ${err.message || err}`);
+          }
+        });
+        picker.appendChild(btn);
+      }
+
+      document.body.appendChild(picker);
+      const rect = anchorEl.getBoundingClientRect();
+      const tabLi = getTabListItem(anchorEl);
+      const tabRect = tabLi ? tabLi.getBoundingClientRect() : null;
+      const pickerW = picker.offsetWidth || 240;
+      const pickerH = picker.offsetHeight || 160;
+      const desiredLeft = rect.right - pickerW;
+      const desiredTop = tabRect ? tabRect.bottom : rect.bottom + 4;
+      picker.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - pickerW - 8, desiredLeft)))}px`;
+      picker.style.top = `${Math.round(Math.max(8, Math.min(window.innerHeight - pickerH - 8, desiredTop)))}px`;
+    }
+
+    async function enhanceOpenKnowledgeArticleHeader() {
+      const { enabled, cfg } = getKbSettings();
+      if (!enabled || !cfg.articlePageButton) {
+        forEachModRoot((root) => {
+          root.querySelectorAll?.('.sfe-kb-article-header-action').forEach((el) => el.remove());
+        });
+        return;
+      }
+
+      const kavId = extractKavIdFromUrl(location.pathname);
+      if (!kavId) return;
+      detectKbObjectNameFromUrl(location.pathname);
+
+      const { primaryCase, openCases } = await resolveCaseTargetsForKnowledge();
+      if (primaryCase) refreshAttachedArticlesForCase(primaryCase.caseId);
+
+      forEachModRoot((root) => {
+        if (!root.querySelectorAll) return;
+        const hosts = root.querySelectorAll('records-highlights2');
+        for (const host of hosts) {
+          const rect = host.getBoundingClientRect();
+          if (!rect || rect.width <= 0 || rect.height <= 0 || rect.top < 0 || rect.top > 280) continue;
+          const sr = host.shadowRoot || host._sfShadowRoot || (host.querySelector('.highlights.slds-page-header') ? host : null);
+          if (!sr) continue;
+          const actionsUl = sr.querySelector('.actionsContainer ul.slds-button-group-list') || sr.querySelector('ul.slds-button-group-list');
+          if (!actionsUl) continue;
+
+          const targetCase = primaryCase || (openCases.length === 1 ? openCases[0] : null);
+          const attached = targetCase && isKbAttachedToCase(targetCase.caseId, kavId);
+          const caseShort = targetCase && targetCase.label ? targetCase.label.slice(0, 18) : '';
+
+          let li = actionsUl.querySelector('.sfe-kb-article-header-action');
+          if (!li) {
+            li = document.createElement('li');
+            li.className = 'visible sfe-kb-article-header-action';
+            li.setAttribute('role', 'presentation');
+            li.style.cssText = 'display:inline-flex; align-items:center;';
+            actionsUl.appendChild(li);
+          }
+
+          const stamp = `${kavId}|${targetCase ? targetCase.caseId : ''}|${openCases.length}|${attached ? 1 : 0}`;
+          if (li.dataset.sfeStamp === stamp) continue;
+          li.dataset.sfeStamp = stamp;
+
+          const attachLabel = targetCase
+            ? (attached ? `Attached${caseShort ? ` (${caseShort})` : ''}` : `Attach to Case${caseShort ? ` ${caseShort}` : ''}`)
+            : 'Attach to Case';
+          const attachIcon = attached ? KB_ICONS.attached : KB_ICONS.attach;
+
+          li.innerHTML = `
+            <button type="button" class="slds-button ${attached ? 'slds-button_success' : 'slds-button_neutral'}" data-sfe-art-act="attach" style="display:inline-flex; align-items:center; gap:5px;" ${!targetCase && !openCases.length ? 'disabled title="Open a Case tab to attach"' : ''}>${attachIcon}<span>${escapeModHtml(attachLabel)}</span>${!targetCase && openCases.length > 1 ? KB_ICONS.caret : ''}</button>
+            ${targetCase && openCases.length > 1 ? `<button type="button" class="slds-button slds-button_neutral" data-sfe-art-act="pick" title="Choose another open Case" style="display:inline-flex; align-items:center; padding:0 6px; margin-left:-1px;">${KB_ICONS.caret}</button>` : ''}
+          `;
+
+          const attachBtn = li.querySelector('[data-sfe-art-act="attach"]');
+          const pickBtn = li.querySelector('[data-sfe-art-act="pick"]');
+
+          if (attachBtn) {
+            attachBtn.addEventListener('click', async (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!targetCase && openCases.length > 1) {
+                openKbCasePicker(attachBtn, openCases, kavId, () => enhanceOpenKnowledgeArticleHeader());
+                return;
+              }
+              if (!targetCase || isKbAttachedToCase(targetCase.caseId, kavId)) return;
+              attachBtn.disabled = true;
+              attachBtn.textContent = 'Attaching…';
+              try {
+                await attachArticleToCase(targetCase.caseId, kavId);
+                li.dataset.sfeStamp = '';
+                enhanceOpenKnowledgeArticleHeader();
+              } catch (err) {
+                attachBtn.disabled = false;
+                attachBtn.innerHTML = `${attachIcon}<span>${escapeModHtml(attachLabel)}</span>`;
+                showToast(`Attach failed: ${err.message || err}`);
+              }
+            });
+          }
+          if (pickBtn) {
+            pickBtn.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openKbCasePicker(pickBtn, openCases, kavId, () => enhanceOpenKnowledgeArticleHeader());
+            });
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // Surface 3: Workspace-Aware Inline Attach Icon on Open Knowledge Tabs
+    // Places a bare monocolor paperclip icon ([ 📎 ]) directly on open Knowledge
+    // Console tabs beside ▾ and ×. 1-click attaches to the Case in the same
+    // workspace (or sole open Case); pops a compact Case picker only when
+    // cross-workspace target Case is ambiguous (or Alt-clicked / right-clicked).
+    // =========================================================================
+    function findConsoleTabDropdownButton(li) {
+      if (!li) return null;
+      const direct = li.querySelector(
+        'button[title^="Actions for"]:not(.sfe-kb-tab-attach-btn), ' +
+        'button[aria-haspopup="true"]:not([title^="Close"]):not(.sfe-kb-tab-attach-btn), ' +
+        'button[aria-haspopup="menu"]:not([title^="Close"]):not(.sfe-kb-tab-attach-btn), ' +
+        '.tabActions button:not([title^="Close"]):not(.closeButton):not(.sfe-kb-tab-attach-btn), ' +
+        '.slds-dropdown-trigger button:not([title^="Close"]):not(.sfe-kb-tab-attach-btn)'
+      );
+      if (direct) return direct;
+      const lbm = li.querySelector('lightning-button-menu');
+      const sr = lbm && (lbm.shadowRoot || lbm._sfShadowRoot);
+      if (sr) {
+        const srBtn = sr.querySelector('button[aria-haspopup], button');
+        if (srBtn) return srBtn;
+      }
+      return null;
+    }
+
+    let kbTabBarObserver = null;
+    let kbObservedNavEl = null;
+    let kbTabBarRefreshTimer = null;
+    let kbMutatingTabBarDom = false;
+    let kbTabEnhanceInFlight = false;
+
+    function formatConsoleCaseLabel(rawTitle, fallbackId) {
+      const cleaned = String(rawTitle || '')
+        .replace(/\s*\|\s*Case\s*\|\s*Salesforce\s*$/i, '')
+        .replace(/\s*\|\s*Salesforce\s*$/i, '')
+        .replace(/^Close\s+/i, '')
+        .trim();
+      return cleaned || fallbackId;
+    }
+
+    async function buildKbConsoleWorkspaceSnapshot() {
+      const kbByTabId = new Map();
+      const allCasesMap = new Map();
+      const focusedCaseIds = new Set();
+      let activeWorkspaceCases = [];
+
+      const registerCase = (cid, title, isFocusedWs) => {
+        if (!cid || !/^500/i.test(cid)) return null;
+        const label = formatConsoleCaseLabel(title, cid);
+        if (!allCasesMap.has(cid)) {
+          allCasesMap.set(cid, { caseId: cid, label });
+        } else if (label && label !== cid && allCasesMap.get(cid).label === cid) {
+          allCasesMap.get(cid).label = label;
+        }
+        if (isFocusedWs) focusedCaseIds.add(cid);
+        return allCasesMap.get(cid);
+      };
+
+      if (isConsoleAppActive()) {
+        try {
+          const ws = await getWorkspaceAPI();
+          if (ws && ws.getAllTabInfo) {
+            const allTabs = await ws.getAllTabInfo().catch(() => []);
+            if (Array.isArray(allTabs)) {
+              for (const wsTab of allTabs) {
+                if (!wsTab) continue;
+                const subtabs = Array.isArray(wsTab.subtabs) ? wsTab.subtabs : [];
+                const wsFocused = Boolean(wsTab.focused || subtabs.some((st) => st && st.focused));
+                const wsCasesMap = new Map();
+
+                const collectCase = (t) => {
+                  if (!t) return;
+                  const cid = (t.recordId && /^500/i.test(t.recordId) ? t.recordId : null) || extractCaseIdFromUrl(t.url);
+                  if (cid) {
+                    const cObj = registerCase(cid, t.title || t.customTitle || '', wsFocused);
+                    if (cObj && !wsCasesMap.has(cid)) wsCasesMap.set(cid, cObj);
+                  }
+                };
+                collectCase(wsTab);
+                subtabs.forEach(collectCase);
+
+                const wsCases = Array.from(wsCasesMap.values());
+                if (wsFocused) activeWorkspaceCases = wsCases;
+
+                const collectKb = (t) => {
+                  if (!t || !t.tabId) return;
+                  const kid = (t.recordId && /^ka[01]/i.test(t.recordId) ? t.recordId : null) || extractKavIdFromUrl(t.url);
+                  if (kid) {
+                    kbByTabId.set(t.tabId, {
+                      tabId: t.tabId,
+                      kavId: kid,
+                      workspaceCases: wsCases
+                    });
+                  }
+                };
+                collectKb(wsTab);
+                subtabs.forEach(collectKb);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      // DOM fallback for any Case tabs not yet reflected in Workspace API
+      const urlCaseId = extractCaseIdFromUrl(location.pathname);
+      if (urlCaseId) {
+        const cObj = registerCase(urlCaseId, '', true);
+        if (cObj && !activeWorkspaceCases.some((c) => c.caseId === urlCaseId)) {
+          activeWorkspaceCases = [cObj, ...activeWorkspaceCases];
+        }
+      }
+      try {
+        document.querySelectorAll('.navexConsoleTabContainer li.tabItem, .oneConsoleTabContainer li.tabItem, li.slds-sub-tabs__item').forEach((li) => {
+          const a = li.querySelector('a.tabHeader, a[data-tabid], a[href]');
+          const href = (a && a.getAttribute('href')) || '';
+          const cid = extractCaseIdFromUrl(href);
+          if (!cid) return;
+          const isActive = li.classList.contains('slds-is-active') || li.classList.contains('active');
+          const title = (a && (a.getAttribute('title') || a.textContent)) || '';
+          const cObj = registerCase(cid, title, isActive);
+          if (cObj && isSubtabElement(li) && !activeWorkspaceCases.some((c) => c.caseId === cid)) {
+            activeWorkspaceCases.push(cObj);
+          }
+        });
+      } catch (_) {}
+
+      const allOpenCases = [
+        ...Array.from(allCasesMap.values()).filter((c) => focusedCaseIds.has(c.caseId)),
+        ...Array.from(allCasesMap.values()).filter((c) => !focusedCaseIds.has(c.caseId))
+      ];
+
+      return { kbByTabId, allOpenCases, activeWorkspaceCases };
+    }
+
+    function findTabIconActionAnchor(li) {
+      const ddBtn = findConsoleTabDropdownButton(li);
+      if (ddBtn) {
+        let node = ddBtn;
+        while (node && node.parentElement && node.parentElement !== li) {
+          if (
+            node.classList &&
+            (node.classList.contains('slds-context-bar__icon-action') || node.classList.contains('tabActions'))
+          ) {
+            return node;
+          }
+          node = node.parentElement;
+        }
+        return node;
+      }
+      const closeBtn = li.querySelector('button[title^="Close"]');
+      if (closeBtn) {
+        let node = closeBtn;
+        while (node && node.parentElement && node.parentElement !== li) {
+          if (
+            node.classList &&
+            (node.classList.contains('slds-context-bar__icon-action') || node.classList.contains('close'))
+          ) {
+            return node;
+          }
+          node = node.parentElement;
+        }
+        return node;
+      }
+      return null;
+    }
+
+    async function enhanceKnowledgeConsoleTabs() {
+      if (!isTopWindow || !isConsoleAppActive() || kbTabEnhanceInFlight) return;
+      const { enabled } = getKbSettings();
+      if (!enabled) return;
+
+      kbTabEnhanceInFlight = true;
+      try {
+        const { kbByTabId, allOpenCases, activeWorkspaceCases } = await buildKbConsoleWorkspaceSnapshot();
+        if (!isKnowledgeQuickAttachEnabled()) return;
+
+        // Prime attached-articles cache for open Cases (internally throttled per Case)
+        for (const c of allOpenCases.slice(0, 4)) {
+          refreshAttachedArticlesForCase(c.caseId);
+        }
+
+        const tabItems = document.querySelectorAll(
+          '.navexConsoleTabContainer li.tabItem, .oneConsoleTabContainer li.tabItem, li.slds-sub-tabs__item'
+        );
+
+        kbMutatingTabBarDom = true;
+        try {
+          for (const li of tabItems) {
+            const tabId = getTabIdFromElement(li);
+            let kbEntry = tabId ? kbByTabId.get(tabId) : null;
+            if (!kbEntry) {
+              const a = li.querySelector('a.tabHeader, a[data-tabid], a[href]');
+              const kid = extractKavIdFromUrl((a && a.getAttribute('href')) || '');
+              if (kid) {
+                kbEntry = {
+                  tabId: tabId || '',
+                  kavId: kid,
+                  workspaceCases: isSubtabElement(li) ? activeWorkspaceCases : []
+                };
+              }
+            }
+
+            const existingWrap = li.querySelector(':scope > .sfe-kb-tab-action') || li.querySelector('.sfe-kb-tab-action');
+            if (!kbEntry || !allOpenCases.length) {
+              if (existingWrap) existingWrap.remove();
+              continue;
+            }
+
+            const { kavId, workspaceCases } = kbEntry;
+            if (kavId && /^ka1/i.test(kavId) && (!kbMetaById.get(kavId) || !kbMetaById.get(kavId).knowledgeArticleId)) {
+              hydrateKbArticleMeta(kavId).then(() => scheduleKbTabBarRefresh(40)).catch(() => {});
+            }
+            const directCase =
+              workspaceCases.length === 1
+                ? workspaceCases[0]
+                : (workspaceCases.length === 0 && allOpenCases.length === 1 ? allOpenCases[0] : null);
+
+            const orderedCases = workspaceCases.length
+              ? [...workspaceCases, ...allOpenCases.filter((c) => !workspaceCases.some((wc) => wc.caseId === c.caseId))]
+              : allOpenCases;
+
+            const attached = directCase
+              ? isKbAttachedToCase(directCase.caseId, kavId)
+              : false;
+
+            const anchor = findTabIconActionAnchor(li);
+            if (!anchor || !anchor.parentElement) continue;
+
+            let wrap = existingWrap;
+            if (!wrap) {
+              wrap = document.createElement('div');
+              wrap.className = 'slds-context-bar__icon-action slds-p-left_none sfe-kb-tab-action';
+              anchor.parentElement.insertBefore(wrap, anchor);
+            } else if (wrap.nextElementSibling !== anchor) {
+              anchor.parentElement.insertBefore(wrap, anchor);
+            }
+
+            const otherCasesExist = allOpenCases.length > 1;
+            const tooltip = directCase
+              ? (attached
+                  ? `Attached to Case ${directCase.label}${otherCasesExist ? ' (click to attach to another Case)' : ''}`
+                  : `Attach to Case ${directCase.label}${otherCasesExist ? ' (Alt-click or right-click to choose Case)' : ''}`)
+              : 'Attach Knowledge article to an open Case…';
+
+            const stamp = `${kavId}|${directCase ? directCase.caseId : 'PICK'}|${allOpenCases.length}|${attached ? 1 : 0}|${tooltip}`;
+            if (wrap.dataset.sfeStamp === stamp) continue;
+            wrap.dataset.sfeStamp = stamp;
+
+            wrap.innerHTML = `
+              <button type="button" draggable="false" class="slds-button slds-button_icon slds-button_icon-x-small slds-button_icon-container sfe-kb-tab-attach-btn ${attached ? 'is-attached' : ''}" title="${escapeModHtml(tooltip)}" aria-label="${escapeModHtml(tooltip)}">
+                ${attached ? KB_ICONS.attached : KB_ICONS.attach}
+              </button>
+            `;
+
+            const btn = wrap.querySelector('button.sfe-kb-tab-attach-btn');
+            if (!btn) continue;
+
+            const stopTabActivate = (ev) => {
+              ev.stopPropagation();
+            };
+            btn.addEventListener('mousedown', stopTabActivate);
+            btn.addEventListener('pointerdown', stopTabActivate);
+
+            const openPickerForTab = async () => {
+              const snap = await buildKbConsoleWorkspaceSnapshot();
+              const freshEntry = (tabId && snap.kbByTabId.get(tabId)) || kbEntry;
+              const freshWsCases = (freshEntry && freshEntry.workspaceCases) || [];
+              const freshOrdered = freshWsCases.length
+                ? [...freshWsCases, ...snap.allOpenCases.filter((c) => !freshWsCases.some((wc) => wc.caseId === c.caseId))]
+                : snap.allOpenCases;
+              if (!freshOrdered.length) {
+                showToast('No open Case tabs found');
+                return;
+              }
+              openKbCasePicker(btn, freshOrdered, kavId, () => {
+                wrap.dataset.sfeStamp = '';
+                scheduleKbTabBarRefresh(30);
+              });
+            };
+
+            btn.addEventListener('contextmenu', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              openPickerForTab();
+            });
+
+            btn.addEventListener('click', async (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+
+              if (ev.altKey && allOpenCases.length > 1) {
+                await openPickerForTab();
+                return;
+              }
+
+              if (!directCase) {
+                await openPickerForTab();
+                return;
+              }
+
+              if (isKbAttachedToCase(directCase.caseId, kavId)) {
+                if (allOpenCases.length > 1) {
+                  await openPickerForTab();
+                } else {
+                  showToast(`Already attached to Case ${directCase.label}`);
+                }
+                return;
+              }
+
+              btn.disabled = true;
+              try {
+                await attachArticleToCase(directCase.caseId, kavId);
+                wrap.dataset.sfeStamp = '';
+                scheduleKbTabBarRefresh(30);
+              } catch (err) {
+                btn.disabled = false;
+                showToast(`Attach failed: ${err.message || err}`);
+              }
+            });
+          }
+        } finally {
+          kbMutatingTabBarDom = false;
+        }
+      } finally {
+        kbTabEnhanceInFlight = false;
+      }
+    }
+
+    function scheduleKbTabBarRefresh(delayMs = 100) {
+      if (kbTabBarRefreshTimer) return;
+      kbTabBarRefreshTimer = setTimeout(() => {
+        kbTabBarRefreshTimer = null;
+        enhanceKnowledgeConsoleTabs();
+      }, delayMs);
+    }
+
+    function ensureKbTabBarObserver() {
+      if (!isTopWindow || !isConsoleAppActive()) return;
+      const nav = document.querySelector('.oneConsoleNav') || document.querySelector('.navexConsoleTabContainer');
+      if (!nav || nav === kbObservedNavEl) return;
+      if (kbTabBarObserver) {
+        try { kbTabBarObserver.disconnect(); } catch (_) {}
+      }
+      kbObservedNavEl = nav;
+      kbTabBarObserver = new MutationObserver(() => {
+        if (kbMutatingTabBarDom || !isKnowledgeQuickAttachEnabled()) return;
+        scheduleKbTabBarRefresh(110);
+      });
+      kbTabBarObserver.observe(nav, { childList: true, subtree: true });
+    }
+
+    function teardownKnowledgeQuickAttachUI() {
+      closeKbPreviewPopover();
+      closeKbCasePicker();
+      if (kbNativeWidgetObserver) {
+        try { kbNativeWidgetObserver.disconnect(); } catch (_) {}
+      }
+      if (kbTabBarObserver) {
+        try { kbTabBarObserver.disconnect(); } catch (_) {}
+        kbTabBarObserver = null;
+        kbObservedNavEl = null;
+      }
+      const st = document.getElementById('sfe-kb-styles');
+      if (st) st.remove();
+      document.querySelectorAll('.sfe-kb-pinned-list, .sfe-kb-tab-action, .sfe-kb-row-attach, .sfe-kb-row-caret-placeholder, .sfe-kb-preload-attach, .sfe-kb-inline-actions[data-sfe-kb-kav-id]').forEach((el) => el.remove());
+      document.querySelectorAll('li[data-sfe-kb-deduped="1"]').forEach((li) => {
+        li.dataset.sfeKbDeduped = '';
+        li.style.removeProperty('display');
+      });
+      document.querySelectorAll('.uiAutocompleteList[data-sfe-forced-visible="1"]').forEach((ac) => {
+        ac.dataset.sfeForcedVisible = '';
+        ac.classList.remove('visible');
+        ac.classList.add('invisible');
+      });
+      forEachModRoot((root) => {
+        root.querySelectorAll?.('.sfe-kb-article-header-action').forEach((el) => el.remove());
+      }, { includeInactiveTabs: true });
+    }
+
+    function refreshKnowledgeQuickAttach() {
+      if (!isTopWindow || !document.body || document.hidden) return;
+      const { enabled, cfg } = getKbSettings();
+      if (!enabled) {
+        teardownKnowledgeQuickAttachUI();
+        return;
+      }
+      ensureKbStyles();
+
+      if (isConsoleAppActive()) {
+        ensureKbTabBarObserver();
+        enhanceKnowledgeConsoleTabs();
+      }
+
+      const activeCaseId = extractCaseIdFromUrl(location.pathname) || '';
+      if (activeCaseId) {
+        refreshAttachedArticlesForCase(activeCaseId);
+      }
+      document.querySelectorAll('.forceKnowledgeArticleSearchDesktop').forEach((w) => {
+        const rect = w.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return;
+        observeNativeKnowledgeWidget(w);
+        enhanceNativeKnowledgeRows(w, activeCaseId);
+      });
+
+      if (cfg.articlePageButton && extractKavIdFromUrl(location.pathname)) {
+        enhanceOpenKnowledgeArticleHeader();
+      }
+    }
+
+    function scheduleKbUiRefresh(delayMs = 80) {
+      if (kbRefreshTimer) return;
+      kbRefreshTimer = setTimeout(() => {
+        kbRefreshTimer = null;
+        refreshKnowledgeQuickAttach();
+      }, delayMs);
+    }
+
+    function applyKnowledgeQuickAttachSettings(s) {
+      if (!isTopWindow) return;
+      const enabled = !s || !s.modules || s.modules.knowledgeQuickAttach !== false;
+      if (!enabled) {
+        teardownKnowledgeQuickAttachUI();
+      } else {
+        scheduleKbUiRefresh(50);
+      }
+    }
+
+    if (isTopWindow) {
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeKbPreviewPopover();
+          closeKbCasePicker();
+        }
+      }, true);
+
+      document.addEventListener('mousedown', (e) => {
+        if (kbPreviewPopoverEl && !kbPreviewPopoverEl.contains(e.target)) {
+          closeKbPreviewPopover();
+        }
+        if (!e.target.closest?.('.sfe-kb-case-picker, .sfe-kb-tab-attach-btn, .sfe-kb-deferred-menu, .sfe-kb-row-caret-placeholder, [data-sfe-art-act="pick"], [data-sfe-art-act="attach"]')) {
+          closeKbCasePicker();
+        }
+      });
+
+      document.addEventListener('focusin', (e) => {
+        const target = e.target;
+        if (!target || !target.matches || !target.matches('input.uiInputTextForAutocomplete')) return;
+        const { enabled, cfg } = getKbSettings();
+        if (!enabled || !cfg.enhanceNativeSearch) return;
+        const widget = target.closest('.forceKnowledgeArticleSearchDesktop');
+        if (widget) {
+          observeNativeKnowledgeWidget(widget);
+          bindKbSearchInputForIdPriority(widget);
+          scheduleKbUiRefresh(60);
+        }
+      }, true);
+
+      document.addEventListener('input', (e) => {
+        const target = e.target;
+        if (!target || !target.matches || !target.matches('input.uiInputTextForAutocomplete')) return;
+        const { enabled, cfg } = getKbSettings();
+        if (!enabled || !cfg.enhanceNativeSearch) return;
+        const widget = target.closest('.forceKnowledgeArticleSearchDesktop');
+        if (!widget) return;
+        observeNativeKnowledgeWidget(widget);
+        if (!kbBoundSearchInputs.has(target)) {
+          bindKbSearchInputForIdPriority(widget);
+        } else {
+          const fn = kbInputTriggerFns.get(target);
+          if (fn) fn();
+        }
+      }, true);
+
+      window.addEventListener('popstate', () => scheduleKbUiRefresh(200));
+      setInterval(refreshKnowledgeQuickAttach, 2500);
+      setTimeout(refreshKnowledgeQuickAttach, 700);
+    }
+
+  console.log('[Salesforce Enhancer v1.7.0] Ready: Modular shortcuts, Quick Views, Knowledge Quick Attach, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
 })();

@@ -728,13 +728,49 @@
           border-top: none !important;
           border-bottom: none !important;
         }
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
-        .tabBarContainer ul.tabBarItems > li.tabItem.active::before {
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.tabBarItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.pinnedItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .navexConsoleTabContainer ul.pinnedItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.tabBarItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.tabBarItems > li.tabItem.active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.pinnedItems > li.tabItem.slds-is-active::before,
+        html:not(.sfe-home-tab-active) .tabBarContainer ul.pinnedItems > li.tabItem.active::before {
           background-color: var(--sfe-accent) !important;
           height: 2px !important;
           top: 0 !important;
+        }
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::before,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.tabBarItems > li.tabItem::after,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::before,
+        html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) ul.pinnedItems > li.tabItem::after,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.tabBarItems > li.tabItem::before,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.tabBarItems > li.tabItem::after,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.pinnedItems > li.tabItem::before,
+        html.sfe-home-tab-active .oneWorkspaceNavigationTabs ul.pinnedItems > li.tabItem::after {
+          display: none !important;
+          content: none !important;
+          background-color: transparent !important;
+        }
+        .oneConsoleNav > .appNavItems,
+        .navexConsoleNav > .appNavItems {
+          position: relative !important;
+        }
+        html.sfe-home-tab-active .oneConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active .navexConsoleNav > .appNavItems::before,
+        html.sfe-home-tab-active .sf-home-unified-tab::before,
+        html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher::before,
+        html.sfe-home-tab-active .slds-context-bar_tabs .slds-context-bar__object-switcher::before {
+          content: "" !important;
+          display: block !important;
+          position: absolute !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          height: 2px !important;
+          background-color: var(--sfe-accent) !important;
+          pointer-events: none !important;
+          z-index: 3 !important;
         }
         .subtabContainer,
         .subtabs,
@@ -978,21 +1014,39 @@
         border-color: var(--sfe-border) !important;
       }
 
-      /* Active vs. Inactive Console Tabs & Subtabs */
+      /* Active vs. Inactive Console Tabs, Home Tab & Subtabs */
       .navexConsoleTabContainer li.tabItem,
       .oneConsoleTabContainer li.tabItem,
-      li.slds-sub-tabs__item {
+      li.slds-sub-tabs__item,
+      .oneConsoleNav > .appNavItems,
+      .navexConsoleNav > .appNavItems,
+      .tabsetHeader .slds-context-bar__object-switcher,
+      .slds-context-bar_tabs .slds-context-bar__object-switcher {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text-muted) !important;
         border-color: var(--sfe-border) !important;
       }
-      .navexConsoleTabContainer li.tabItem.slds-is-active,
-      .navexConsoleTabContainer li.tabItem.active,
-      .oneConsoleTabContainer li.tabItem.slds-is-active,
+      html:not(.sfe-home-tab-active) .navexConsoleTabContainer li.tabItem.slds-is-active,
+      html:not(.sfe-home-tab-active) .navexConsoleTabContainer li.tabItem.active,
+      html:not(.sfe-home-tab-active) .oneConsoleTabContainer li.tabItem.slds-is-active,
       li.slds-sub-tabs__item.slds-is-active,
       li.slds-sub-tabs__item.slds-active {
         background-color: var(--sfe-surface) !important;
         color: var(--sfe-text) !important;
+      }
+      html.sfe-home-tab-active .navexConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) li.tabItem,
+      html.sfe-home-tab-active .oneConsoleTabContainer:not([aria-label="Active Workspace Subtabs"]) li.tabItem {
+        background-color: var(--sfe-surface-alt) !important;
+        color: var(--sfe-text-muted) !important;
+      }
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems,
+      html.sfe-home-tab-active .navexConsoleNav > .appNavItems,
+      html.sfe-home-tab-active .sf-home-unified-tab,
+      html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher,
+      html.sfe-home-tab-active .slds-context-bar_tabs .slds-context-bar__object-switcher {
+        background-color: var(--sfe-surface) !important;
+        color: var(--sfe-text) !important;
+        --sf-tab-icon-color: var(--sfe-text) !important;
       }
       .navexConsoleTabContainer li.tabItem a,
       .oneConsoleTabContainer li.tabItem a,
@@ -1003,7 +1057,16 @@
       .oneConsoleNav .slds-context-bar__label-action,
       .tabsetHeader .slds-context-bar__label-action,
       .oneConsoleNav .selectedListItem a {
+        color: inherit !important;
+      }
+      html.sfe-home-tab-active .oneConsoleNav .selectedListItem a,
+      html.sfe-home-tab-active .tabsetHeader .slds-context-bar__object-switcher a,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems svg.sf-home-icon,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems svg.sf-home-icon path,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems .navMenu button svg,
+      html.sfe-home-tab-active .oneConsoleNav > .appNavItems .navMenu button svg path {
         color: var(--sfe-text) !important;
+        fill: var(--sfe-text) !important;
       }
 
       /* Global Search Button in Header */
@@ -2195,10 +2258,26 @@
     };
   }
 
+  const DEFAULT_KNOWLEDGE_SETTINGS = {
+    enhanceNativeSearch: true,
+    articlePageButton: true
+  };
+
+  function normalizeKnowledgeSettings(rawKb) {
+    if (!rawKb || typeof rawKb !== 'object') {
+      return Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS);
+    }
+    return {
+      enhanceNativeSearch: rawKb.enhanceNativeSearch !== false,
+      articlePageButton: rawKb.articlePageButton !== false
+    };
+  }
+
   function normalizeSettings(raw) {
     const hideAppName = raw ? (raw.hideAppName !== undefined ? !!raw.hideAppName : (raw.subtabs && raw.subtabs.hideAppName !== undefined ? !!raw.subtabs.hideAppName : false)) : false;
     const keybinds = normalizeKeybinds(raw && raw.subtabs && raw.subtabs.keybinds);
     const turboCfg = normalizeTurboSettings(raw && raw.turbo);
+    const knowledgeCfg = normalizeKnowledgeSettings(raw && raw.knowledge);
     const themesCfg = ThemeEngine
       ? ThemeEngine.normalizeThemesConfig(raw)
       : {
@@ -2209,10 +2288,11 @@
 
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.6.1',
-        modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, turboMode: false, inspectorMods: false, theming: false, loadingAnimation: false },
+        version: '1.7.0',
+        modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, knowledgeQuickAttach: true, turboMode: false, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
         turbo: turboCfg,
+        knowledge: knowledgeCfg,
         hideAppName: false,
         inspectorMods: { mods: [] },
         themes: themesCfg,
@@ -2221,12 +2301,13 @@
     }
 
     return {
-      version: '1.6.1',
+      version: '1.7.0',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
         linkInterceptor: raw.modules ? raw.modules.linkInterceptor !== false : true,
         clipboardFix: raw.modules ? raw.modules.clipboardFix !== false : true,
+        knowledgeQuickAttach: raw.modules ? raw.modules.knowledgeQuickAttach !== false : true,
         turboMode: raw.modules ? raw.modules.turboMode === true : false,
         inspectorMods: raw.modules ? !!raw.modules.inspectorMods : false,
         theming: !!themesCfg.activeThemeId,
@@ -2237,6 +2318,7 @@
         keybinds: keybinds
       },
       turbo: turboCfg,
+      knowledge: knowledgeCfg,
       hideAppName: hideAppName,
       inspectorMods: {
         mods: Array.isArray(raw.inspectorMods && raw.inspectorMods.mods)
@@ -3870,6 +3952,25 @@
           } catch (_) {}
           injectPreloadStyles(s);
           window.postMessage({ __sfEnhancerAction: 'settingsUpdated', settings: s }, '*');
+        } else {
+          // If extension storage is completely empty (e.g. after remove+reinstall or switching unpacked/signed),
+          // recover previously synced settings & installed .sfe.json plugins from Salesforce localStorage.
+          try {
+            const pageStorage = window.wrappedJSObject?.localStorage || window.localStorage;
+            const rawLocal = pageStorage && (pageStorage.getItem('sf_enhancer_settings') || pageStorage.getItem('sf_appearance_settings'));
+            if (rawLocal) {
+              const parsedLocal = JSON.parse(rawLocal);
+              if (parsedLocal && typeof parsedLocal === 'object') {
+                const recovered = normalizeSettings(parsedLocal);
+                if (document.documentElement) {
+                  document.documentElement.dataset.sfAppearance = JSON.stringify(recovered);
+                }
+                injectPreloadStyles(recovered);
+                api.storage.local.set({ sf_enhancer_settings: recovered, sf_appearance_settings: recovered }, () => {});
+                window.postMessage({ __sfEnhancerAction: 'settingsUpdated', settings: recovered }, '*');
+              }
+            }
+          } catch (_) {}
         }
       } catch (_) {}
     };

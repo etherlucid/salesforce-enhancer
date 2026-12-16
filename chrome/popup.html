@@ -629,7 +629,7 @@
       <img src="icons/icon-32.png" alt="Logo" class="header-logo">
       <span class="header-title">Salesforce Enhancer</span>
     </div>
-    <span class="header-badge">v1.6.1</span>
+    <span class="header-badge">v1.7.0</span>
   </div>
 
   <!-- Top Navigation: Plugins | Themes -->
@@ -750,6 +750,41 @@
             <input type="checkbox" id="chkModClipboardFix" checked>
             <span class="slider"></span>
           </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Built-in Plugin 4b: Knowledge Quick Attach -->
+    <div class="module-card plugin-card" data-plugin-search="knowledge quick attach articles kb case search preview">
+      <div class="module-header">
+        <div>
+          <div class="module-title-group">
+            <span class="module-title">Knowledge Quick Attach</span>
+            <span class="mod-item-tag">Built-in</span>
+            <span class="mod-item-tag">Service</span>
+          </div>
+          <div class="module-desc">
+            Adds 1-click paperclip Attach &amp; hover previews directly inside Salesforce's Knowledge search suggestions, instant attach on search rows, and an "Attach to Case" button on open articles.
+          </div>
+        </div>
+        <div class="module-controls">
+          <button type="button" class="plugin-gear-btn" id="btnGearKnowledge" title="Knowledge Quick Attach Settings">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <label class="switch">
+            <input type="checkbox" id="chkModKnowledge" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+      <div class="module-body is-disabled" id="knowledgeSettingsBody">
+        <div class="sub-option-row">
+          <span>Instant attach &amp; hover preview in Knowledge search</span>
+          <input type="checkbox" id="chkKbNativeSearch" checked>
+        </div>
+        <div class="sub-option-row">
+          <span>"Attach to Case" button on open Knowledge articles</span>
+          <input type="checkbox" id="chkKbArticleBtn" checked>
         </div>
       </div>
     </div>

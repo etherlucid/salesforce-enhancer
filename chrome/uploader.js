@@ -93,13 +93,29 @@
     };
   }
 
+  const DEFAULT_KNOWLEDGE_SETTINGS = {
+    enhanceNativeSearch: true,
+    articlePageButton: true
+  };
+
+  function normalizeKnowledgeSettings(rawKb) {
+    if (!rawKb || typeof rawKb !== 'object') {
+      return Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS);
+    }
+    return {
+      enhanceNativeSearch: rawKb.enhanceNativeSearch !== false,
+      articlePageButton: rawKb.articlePageButton !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.6.1',
+    version: '1.7.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      knowledgeQuickAttach: true,
       turboMode: false,
       inspectorMods: false,
       theming: false,
@@ -110,6 +126,7 @@
       keybinds: Object.assign({}, DEFAULT_KEYBINDS)
     },
     turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
+    knowledge: Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -141,6 +158,8 @@
       keybinds: normalizeKeybinds(raw.subtabs && raw.subtabs.keybinds)
     };
     base.turbo = normalizeTurboSettings(raw.turbo);
+    base.knowledge = normalizeKnowledgeSettings(raw.knowledge);
+    base.modules.knowledgeQuickAttach = raw.modules ? raw.modules.knowledgeQuickAttach !== false : true;
     base.modules.turboMode = Boolean(raw.modules && raw.modules.turboMode === true);
     if (raw.inspectorMods && Array.isArray(raw.inspectorMods.mods)) {
       base.inspectorMods = { mods: raw.inspectorMods.mods.slice() };
@@ -552,6 +571,9 @@
   const chkModLinkInterceptor = document.getElementById('chkModLinkInterceptor');
   const chkModQuickViews = document.getElementById('chkModQuickViews');
   const chkModClipboardFix = document.getElementById('chkModClipboardFix');
+  const chkModKnowledge = document.getElementById('chkModKnowledge');
+  const chkKbNativeSearch = document.getElementById('chkKbNativeSearch');
+  const chkKbArticleBtn = document.getElementById('chkKbArticleBtn');
   const chkModTurbo = document.getElementById('chkModTurbo');
   const chkTurboContainment = document.getElementById('chkTurboContainment');
   const chkTurboInstantUi = document.getElementById('chkTurboInstantUi');
@@ -766,7 +788,7 @@
     const payload = {
       sf_enhancer_settings: currentSettings,
       sf_appearance_settings: {
-        version: '1.6.1',
+        version: '1.7.0',
         themes: currentSettings.themes,
         accentColor: activeTheme ? activeTheme.accent : '#0176d3',
         isDarkMode: Boolean(activeTheme && activeTheme.isDark),
@@ -774,6 +796,7 @@
         modules: currentSettings.modules,
         subtabs: currentSettings.subtabs,
         turbo: currentSettings.turbo,
+        knowledge: currentSettings.knowledge,
         hideAppName: currentSettings.hideAppName,
         inspectorMods: currentSettings.inspectorMods,
         loadingImage: {
@@ -1410,6 +1433,16 @@
     if (chkModClipboardFix) {
       chkModClipboardFix.checked = currentSettings.modules.clipboardFix !== false;
     }
+    currentSettings.knowledge = normalizeKnowledgeSettings(currentSettings.knowledge);
+    if (chkModKnowledge) {
+      chkModKnowledge.checked = currentSettings.modules.knowledgeQuickAttach !== false;
+    }
+    if (chkKbNativeSearch) {
+      chkKbNativeSearch.checked = currentSettings.knowledge.enhanceNativeSearch !== false;
+    }
+    if (chkKbArticleBtn) {
+      chkKbArticleBtn.checked = currentSettings.knowledge.articlePageButton !== false;
+    }
     currentSettings.turbo = normalizeTurboSettings(currentSettings.turbo);
     if (chkModTurbo) {
       chkModTurbo.checked = currentSettings.modules.turboMode === true;
@@ -1441,6 +1474,7 @@
         (currentSettings.modules.linkInterceptor !== false ? 1 : 0) +
         (currentSettings.modules.quickViews !== false ? 1 : 0) +
         (currentSettings.modules.clipboardFix !== false ? 1 : 0) +
+        (currentSettings.modules.knowledgeQuickAttach !== false ? 1 : 0) +
         (currentSettings.modules.turboMode === true ? 1 : 0) +
         (currentSettings.modules.loadingAnimation === true ? 1 : 0);
       pluginsActiveCountPill.textContent = String(activeBuiltInCount + activeCustomCount);
@@ -1785,6 +1819,23 @@
       persistCurrentSettings();
     });
   }
+  if (chkModKnowledge) {
+    chkModKnowledge.addEventListener('change', (e) => {
+      currentSettings.modules.knowledgeQuickAttach = e.target.checked;
+      updateUI();
+      persistCurrentSettings();
+    });
+  }
+  const bindUploaderKnowledgeOption = (chk, key) => {
+    if (!chk) return;
+    chk.addEventListener('change', (e) => {
+      currentSettings.knowledge = normalizeKnowledgeSettings(currentSettings.knowledge);
+      currentSettings.knowledge[key] = e.target.checked;
+      persistCurrentSettings();
+    });
+  };
+  bindUploaderKnowledgeOption(chkKbNativeSearch, 'enhanceNativeSearch');
+  bindUploaderKnowledgeOption(chkKbArticleBtn, 'articlePageButton');
   if (chkModTurbo) {
     chkModTurbo.addEventListener('change', (e) => {
       currentSettings.modules.turboMode = e.target.checked;

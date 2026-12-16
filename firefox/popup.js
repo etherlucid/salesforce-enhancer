@@ -69,13 +69,29 @@
     };
   }
 
+  const DEFAULT_KNOWLEDGE_SETTINGS = {
+    enhanceNativeSearch: true,
+    articlePageButton: true
+  };
+
+  function normalizeKnowledgeSettings(rawKb) {
+    if (!rawKb || typeof rawKb !== 'object') {
+      return Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS);
+    }
+    return {
+      enhanceNativeSearch: rawKb.enhanceNativeSearch !== false,
+      articlePageButton: rawKb.articlePageButton !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.6.1',
+    version: '1.7.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      knowledgeQuickAttach: true,
       turboMode: false,
       inspectorMods: false,
       theming: false,
@@ -86,6 +102,7 @@
       keybinds: Object.assign({}, DEFAULT_KEYBINDS)
     },
     turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
+    knowledge: Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -113,9 +130,11 @@
   const themesActivePill = document.getElementById('themesActivePill');
   const txtSearchPlugins = document.getElementById('txtSearchPlugins');
   const btnGearSubtabs = document.getElementById('btnGearSubtabs');
+  const btnGearKnowledge = document.getElementById('btnGearKnowledge');
   const btnGearTurbo = document.getElementById('btnGearTurbo');
   const btnGearLoading = document.getElementById('btnGearLoading');
   let subtabsSettingsOpen = false;
+  let knowledgeSettingsOpen = false;
   let turboSettingsOpen = false;
   let loadingSettingsOpen = false;
 
@@ -126,6 +145,10 @@
   const subtabsHideAppNameRow = document.getElementById('subtabsHideAppNameRow');
   const chkModQuickViews = document.getElementById('chkModQuickViews');
   const chkModClipboardFix = document.getElementById('chkModClipboardFix');
+  const chkModKnowledge = document.getElementById('chkModKnowledge');
+  const knowledgeSettingsBody = document.getElementById('knowledgeSettingsBody');
+  const chkKbNativeSearch = document.getElementById('chkKbNativeSearch');
+  const chkKbArticleBtn = document.getElementById('chkKbArticleBtn');
   const chkModLinkInterceptor = document.getElementById('chkModLinkInterceptor');
   const chkModTurbo = document.getElementById('chkModTurbo');
   const turboSettingsBody = document.getElementById('turboSettingsBody');
@@ -207,6 +230,7 @@
       res.modules.quickViews = loaded.modules.quickViews !== false;
       res.modules.linkInterceptor = loaded.modules.linkInterceptor !== false;
       res.modules.clipboardFix = loaded.modules.clipboardFix !== false;
+      res.modules.knowledgeQuickAttach = loaded.modules.knowledgeQuickAttach !== false;
       res.modules.turboMode = loaded.modules.turboMode === true;
       res.modules.inspectorMods = !!loaded.modules.inspectorMods;
       res.modules.loadingAnimation = loaded.modules.loadingAnimation === true;
@@ -215,12 +239,14 @@
       res.modules.quickViews = true;
       res.modules.linkInterceptor = true;
       res.modules.clipboardFix = true;
+      res.modules.knowledgeQuickAttach = true;
       res.modules.turboMode = false;
       res.modules.inspectorMods = false;
       res.modules.loadingAnimation = !!(loaded.loadingImage && loaded.loadingImage.enabled);
     }
 
     res.turbo = normalizeTurboSettings(loaded.turbo);
+    res.knowledge = normalizeKnowledgeSettings(loaded.knowledge);
 
     res.themes = SFEThemes.normalizeThemesConfig(loaded);
     res.modules.theming = Boolean(res.themes.activeThemeId);
@@ -310,6 +336,22 @@
     if (chkModTurbo) {
       chkModTurbo.checked = currentSettings.modules.turboMode === true;
     }
+    currentSettings.knowledge = normalizeKnowledgeSettings(currentSettings.knowledge);
+    if (chkModKnowledge) {
+      chkModKnowledge.checked = currentSettings.modules.knowledgeQuickAttach !== false;
+    }
+    if (chkKbNativeSearch) {
+      chkKbNativeSearch.checked = currentSettings.knowledge.enhanceNativeSearch !== false;
+    }
+    if (chkKbArticleBtn) {
+      chkKbArticleBtn.checked = currentSettings.knowledge.articlePageButton !== false;
+    }
+    if (knowledgeSettingsBody) {
+      knowledgeSettingsBody.classList.toggle('is-disabled', !knowledgeSettingsOpen);
+    }
+    if (btnGearKnowledge) {
+      btnGearKnowledge.classList.toggle('active', knowledgeSettingsOpen);
+    }
     if (chkTurboContainment) {
       chkTurboContainment.checked = currentSettings.turbo.workspaceContainment !== false;
     }
@@ -370,6 +412,7 @@
         (currentSettings.modules.linkInterceptor !== false ? 1 : 0) +
         (currentSettings.modules.quickViews !== false ? 1 : 0) +
         (currentSettings.modules.clipboardFix !== false ? 1 : 0) +
+        (currentSettings.modules.knowledgeQuickAttach !== false ? 1 : 0) +
         (currentSettings.modules.turboMode === true ? 1 : 0) +
         (currentSettings.modules.loadingAnimation === true ? 1 : 0);
       pluginsActiveCountPill.textContent = String(activeBuiltInCount + activeCustomCount);
@@ -476,7 +519,7 @@
         sf_enhancer_settings: currentSettings,
         // Backward-compatibility mirror for synchronous in-page readers
         sf_appearance_settings: {
-          version: '1.6.1',
+          version: '1.7.0',
           themes: currentSettings.themes,
           accentColor: activeTheme ? activeTheme.accent : '#0176d3',
           isDarkMode: Boolean(activeTheme && activeTheme.isDark),
@@ -484,6 +527,7 @@
           modules: currentSettings.modules,
           subtabs: currentSettings.subtabs,
           turbo: currentSettings.turbo,
+          knowledge: currentSettings.knowledge,
           hideAppName: currentSettings.hideAppName,
           inspectorMods: currentSettings.inspectorMods,
           loadingImage: {
@@ -612,6 +656,25 @@
       saveAndApply();
     });
   }
+
+  if (chkModKnowledge) {
+    chkModKnowledge.addEventListener('change', (e) => {
+      currentSettings.modules.knowledgeQuickAttach = e.target.checked;
+      updateUI();
+      saveAndApply();
+    });
+  }
+
+  const bindKnowledgeSubOption = (chk, key) => {
+    if (!chk) return;
+    chk.addEventListener('change', (e) => {
+      currentSettings.knowledge = normalizeKnowledgeSettings(currentSettings.knowledge);
+      currentSettings.knowledge[key] = e.target.checked;
+      saveAndApply();
+    });
+  };
+  bindKnowledgeSubOption(chkKbNativeSearch, 'enhanceNativeSearch');
+  bindKnowledgeSubOption(chkKbArticleBtn, 'articlePageButton');
 
   if (chkModLinkInterceptor) {
     chkModLinkInterceptor.addEventListener('change', (e) => {
@@ -863,6 +926,13 @@
   if (btnGearSubtabs) {
     btnGearSubtabs.addEventListener('click', () => {
       subtabsSettingsOpen = !subtabsSettingsOpen;
+      updateUI();
+    });
+  }
+
+  if (btnGearKnowledge) {
+    btnGearKnowledge.addEventListener('click', () => {
+      knowledgeSettingsOpen = !knowledgeSettingsOpen;
       updateUI();
     });
   }
