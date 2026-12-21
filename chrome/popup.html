@@ -629,14 +629,14 @@
       <img src="icons/icon-32.png" alt="Logo" class="header-logo">
       <span class="header-title">Salesforce Enhancer</span>
     </div>
-    <span class="header-badge">v1.7.0</span>
+    <span class="header-badge">v1.8.0</span>
   </div>
 
   <!-- Top Navigation: Plugins | Themes -->
   <div class="top-tabs">
     <button type="button" class="top-tab-btn active" id="navTabPlugins">
       <span>Plugins</span>
-      <span class="tab-count-pill" id="pluginsActiveCountPill">4</span>
+      <span class="tab-count-pill" id="pluginsActiveCountPill">5</span>
     </button>
     <button type="button" class="top-tab-btn" id="navTabThemes">
       <span>Themes</span>
@@ -750,6 +750,44 @@
             <input type="checkbox" id="chkModClipboardFix" checked>
             <span class="slider"></span>
           </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Built-in Plugin 4a: Rich Text Code Blocks -->
+    <div class="module-card plugin-card" data-plugin-search="rich text code blocks inline backtick pills multiline pre syntax quill chatter feed case notes toolbar">
+      <div class="module-header">
+        <div>
+          <div class="module-title-group">
+            <span class="module-title">Rich Text Code Blocks</span>
+            <span class="mod-item-tag">Built-in</span>
+          </div>
+          <div class="module-desc">
+            Adds Inline Code &amp; Code Block toolbar buttons to Rich Text editors, renders inline `backtick` pills in Feeds, and bridges multiline code blocks for Chatter FeedItem sync.
+          </div>
+        </div>
+        <div class="module-controls">
+          <button type="button" class="plugin-gear-btn" id="btnGearRteCode" title="Rich Text Code Blocks Settings">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <label class="switch">
+            <input type="checkbox" id="chkModRichTextCodeBlocks">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+      <div class="module-body is-disabled" id="rteCodeSettingsBody">
+        <div class="sub-option-row">
+          <span>Inline Code (&lt;/&gt;) &amp; Code Block toolbar buttons</span>
+          <input type="checkbox" id="chkRteToolbarButtons" checked>
+        </div>
+        <div class="sub-option-row">
+          <span>Render `backtick` inline code pills in Feeds</span>
+          <input type="checkbox" id="chkRteBacktickPills" checked>
+        </div>
+        <div class="sub-option-row">
+          <span>Chatter Feed &lt;pre&gt; &harr; &lt;code&gt; save bridge</span>
+          <input type="checkbox" id="chkRteChatterBridge" checked>
         </div>
       </div>
     </div>

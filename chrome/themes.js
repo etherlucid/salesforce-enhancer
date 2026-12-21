@@ -1559,10 +1559,29 @@
       .slds-rich-text-editor__output pre,
       .slds-rich-text-editor__output code,
       .forceOutputRichText pre,
-      .forceOutputRichText code {
+      .forceOutputRichText code,
+      .uiOutputRichText pre,
+      .uiOutputRichText code,
+      .outputRichText pre,
+      .outputRichText code {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text) !important;
         border: 1px solid var(--sfe-border) !important;
+      }
+      pre,
+      pre.ql-syntax,
+      .slds-rich-text-editor__output pre,
+      .forceOutputRichText pre,
+      .uiOutputRichText pre,
+      .outputRichText pre {
+        white-space: pre-wrap !important;
+        overflow-wrap: break-word !important;
+      }
+      .slds-rich-text-editor__output code,
+      .forceOutputRichText code,
+      .uiOutputRichText code,
+      .outputRichText code {
+        white-space: pre-wrap !important;
       }
       pre code {
         border: none !important;
@@ -2058,6 +2077,13 @@
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text) !important;
         border: 1px solid var(--sfe-border) !important;
+      }
+      pre,
+      pre.ql-syntax,
+      [part="formatted-rich-text"] pre,
+      [part="formatted-rich-text"] code {
+        white-space: pre-wrap !important;
+        overflow-wrap: break-word !important;
       }
       pre code,
       [part="formatted-rich-text"] pre code {

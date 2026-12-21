@@ -84,13 +84,31 @@
     };
   }
 
+  const DEFAULT_RTE_CODE_SETTINGS = {
+    toolbarButtons: true,
+    inlineBacktickPills: true,
+    chatterSaveBridge: true
+  };
+
+  function normalizeRteCodeSettings(rawRte) {
+    if (!rawRte || typeof rawRte !== 'object') {
+      return Object.assign({}, DEFAULT_RTE_CODE_SETTINGS);
+    }
+    return {
+      toolbarButtons: rawRte.toolbarButtons !== false,
+      inlineBacktickPills: rawRte.inlineBacktickPills !== false,
+      chatterSaveBridge: rawRte.chatterSaveBridge !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.7.0',
+    version: '1.8.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      richTextCodeBlocks: false,
       knowledgeQuickAttach: true,
       turboMode: false,
       inspectorMods: false,
@@ -103,6 +121,7 @@
     },
     turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
     knowledge: Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS),
+    rteCode: Object.assign({}, DEFAULT_RTE_CODE_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -130,10 +149,12 @@
   const themesActivePill = document.getElementById('themesActivePill');
   const txtSearchPlugins = document.getElementById('txtSearchPlugins');
   const btnGearSubtabs = document.getElementById('btnGearSubtabs');
+  const btnGearRteCode = document.getElementById('btnGearRteCode');
   const btnGearKnowledge = document.getElementById('btnGearKnowledge');
   const btnGearTurbo = document.getElementById('btnGearTurbo');
   const btnGearLoading = document.getElementById('btnGearLoading');
   let subtabsSettingsOpen = false;
+  let rteCodeSettingsOpen = false;
   let knowledgeSettingsOpen = false;
   let turboSettingsOpen = false;
   let loadingSettingsOpen = false;
@@ -145,6 +166,11 @@
   const subtabsHideAppNameRow = document.getElementById('subtabsHideAppNameRow');
   const chkModQuickViews = document.getElementById('chkModQuickViews');
   const chkModClipboardFix = document.getElementById('chkModClipboardFix');
+  const chkModRichTextCodeBlocks = document.getElementById('chkModRichTextCodeBlocks');
+  const rteCodeSettingsBody = document.getElementById('rteCodeSettingsBody');
+  const chkRteToolbarButtons = document.getElementById('chkRteToolbarButtons');
+  const chkRteBacktickPills = document.getElementById('chkRteBacktickPills');
+  const chkRteChatterBridge = document.getElementById('chkRteChatterBridge');
   const chkModKnowledge = document.getElementById('chkModKnowledge');
   const knowledgeSettingsBody = document.getElementById('knowledgeSettingsBody');
   const chkKbNativeSearch = document.getElementById('chkKbNativeSearch');
@@ -230,6 +256,7 @@
       res.modules.quickViews = loaded.modules.quickViews !== false;
       res.modules.linkInterceptor = loaded.modules.linkInterceptor !== false;
       res.modules.clipboardFix = loaded.modules.clipboardFix !== false;
+      res.modules.richTextCodeBlocks = loaded.modules.richTextCodeBlocks === true;
       res.modules.knowledgeQuickAttach = loaded.modules.knowledgeQuickAttach !== false;
       res.modules.turboMode = loaded.modules.turboMode === true;
       res.modules.inspectorMods = !!loaded.modules.inspectorMods;
@@ -239,6 +266,7 @@
       res.modules.quickViews = true;
       res.modules.linkInterceptor = true;
       res.modules.clipboardFix = true;
+      res.modules.richTextCodeBlocks = false;
       res.modules.knowledgeQuickAttach = true;
       res.modules.turboMode = false;
       res.modules.inspectorMods = false;
@@ -247,6 +275,7 @@
 
     res.turbo = normalizeTurboSettings(loaded.turbo);
     res.knowledge = normalizeKnowledgeSettings(loaded.knowledge);
+    res.rteCode = normalizeRteCodeSettings(loaded.rteCode);
 
     res.themes = SFEThemes.normalizeThemesConfig(loaded);
     res.modules.theming = Boolean(res.themes.activeThemeId);
@@ -324,6 +353,27 @@
     // 2a. Clipboard Fix plugin
     if (chkModClipboardFix) {
       chkModClipboardFix.checked = currentSettings.modules.clipboardFix !== false;
+    }
+
+    // 2a-2. Rich Text Code Blocks plugin
+    currentSettings.rteCode = normalizeRteCodeSettings(currentSettings.rteCode);
+    if (chkModRichTextCodeBlocks) {
+      chkModRichTextCodeBlocks.checked = currentSettings.modules.richTextCodeBlocks === true;
+    }
+    if (chkRteToolbarButtons) {
+      chkRteToolbarButtons.checked = currentSettings.rteCode.toolbarButtons !== false;
+    }
+    if (chkRteBacktickPills) {
+      chkRteBacktickPills.checked = currentSettings.rteCode.inlineBacktickPills !== false;
+    }
+    if (chkRteChatterBridge) {
+      chkRteChatterBridge.checked = currentSettings.rteCode.chatterSaveBridge !== false;
+    }
+    if (rteCodeSettingsBody) {
+      rteCodeSettingsBody.classList.toggle('is-disabled', !rteCodeSettingsOpen);
+    }
+    if (btnGearRteCode) {
+      btnGearRteCode.classList.toggle('active', rteCodeSettingsOpen);
     }
 
     // 2b. Link Interceptor plugin
@@ -412,6 +462,7 @@
         (currentSettings.modules.linkInterceptor !== false ? 1 : 0) +
         (currentSettings.modules.quickViews !== false ? 1 : 0) +
         (currentSettings.modules.clipboardFix !== false ? 1 : 0) +
+        (currentSettings.modules.richTextCodeBlocks === true ? 1 : 0) +
         (currentSettings.modules.knowledgeQuickAttach !== false ? 1 : 0) +
         (currentSettings.modules.turboMode === true ? 1 : 0) +
         (currentSettings.modules.loadingAnimation === true ? 1 : 0);
@@ -519,7 +570,7 @@
         sf_enhancer_settings: currentSettings,
         // Backward-compatibility mirror for synchronous in-page readers
         sf_appearance_settings: {
-          version: '1.7.0',
+          version: '1.8.0',
           themes: currentSettings.themes,
           accentColor: activeTheme ? activeTheme.accent : '#0176d3',
           isDarkMode: Boolean(activeTheme && activeTheme.isDark),
@@ -528,6 +579,7 @@
           subtabs: currentSettings.subtabs,
           turbo: currentSettings.turbo,
           knowledge: currentSettings.knowledge,
+          rteCode: currentSettings.rteCode,
           hideAppName: currentSettings.hideAppName,
           inspectorMods: currentSettings.inspectorMods,
           loadingImage: {
@@ -656,6 +708,26 @@
       saveAndApply();
     });
   }
+
+  if (chkModRichTextCodeBlocks) {
+    chkModRichTextCodeBlocks.addEventListener('change', (e) => {
+      currentSettings.modules.richTextCodeBlocks = e.target.checked;
+      updateUI();
+      saveAndApply();
+    });
+  }
+
+  const bindRteCodeSubOption = (chk, key) => {
+    if (!chk) return;
+    chk.addEventListener('change', (e) => {
+      currentSettings.rteCode = normalizeRteCodeSettings(currentSettings.rteCode);
+      currentSettings.rteCode[key] = e.target.checked;
+      saveAndApply();
+    });
+  };
+  bindRteCodeSubOption(chkRteToolbarButtons, 'toolbarButtons');
+  bindRteCodeSubOption(chkRteBacktickPills, 'inlineBacktickPills');
+  bindRteCodeSubOption(chkRteChatterBridge, 'chatterSaveBridge');
 
   if (chkModKnowledge) {
     chkModKnowledge.addEventListener('change', (e) => {
@@ -926,6 +998,13 @@
   if (btnGearSubtabs) {
     btnGearSubtabs.addEventListener('click', () => {
       subtabsSettingsOpen = !subtabsSettingsOpen;
+      updateUI();
+    });
+  }
+
+  if (btnGearRteCode) {
+    btnGearRteCode.addEventListener('click', () => {
+      rteCodeSettingsOpen = !rteCodeSettingsOpen;
       updateUI();
     });
   }

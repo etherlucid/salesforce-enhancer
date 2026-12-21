@@ -1563,10 +1563,29 @@
       .slds-rich-text-editor__output pre,
       .slds-rich-text-editor__output code,
       .forceOutputRichText pre,
-      .forceOutputRichText code {
+      .forceOutputRichText code,
+      .uiOutputRichText pre,
+      .uiOutputRichText code,
+      .outputRichText pre,
+      .outputRichText code {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text) !important;
         border: 1px solid var(--sfe-border) !important;
+      }
+      pre,
+      pre.ql-syntax,
+      .slds-rich-text-editor__output pre,
+      .forceOutputRichText pre,
+      .uiOutputRichText pre,
+      .outputRichText pre {
+        white-space: pre-wrap !important;
+        overflow-wrap: break-word !important;
+      }
+      .slds-rich-text-editor__output code,
+      .forceOutputRichText code,
+      .uiOutputRichText code,
+      .outputRichText code {
+        white-space: pre-wrap !important;
       }
       pre code {
         border: none !important;
@@ -2063,6 +2082,13 @@
         color: var(--sfe-text) !important;
         border: 1px solid var(--sfe-border) !important;
       }
+      pre,
+      pre.ql-syntax,
+      [part="formatted-rich-text"] pre,
+      [part="formatted-rich-text"] code {
+        white-space: pre-wrap !important;
+        overflow-wrap: break-word !important;
+      }
       pre code,
       [part="formatted-rich-text"] pre code {
         border: none !important;
@@ -2273,11 +2299,29 @@
     };
   }
 
+  const DEFAULT_RTE_CODE_SETTINGS = {
+    toolbarButtons: true,
+    inlineBacktickPills: true,
+    chatterSaveBridge: true
+  };
+
+  function normalizeRteCodeSettings(rawRte) {
+    if (!rawRte || typeof rawRte !== 'object') {
+      return Object.assign({}, DEFAULT_RTE_CODE_SETTINGS);
+    }
+    return {
+      toolbarButtons: rawRte.toolbarButtons !== false,
+      inlineBacktickPills: rawRte.inlineBacktickPills !== false,
+      chatterSaveBridge: rawRte.chatterSaveBridge !== false
+    };
+  }
+
   function normalizeSettings(raw) {
     const hideAppName = raw ? (raw.hideAppName !== undefined ? !!raw.hideAppName : (raw.subtabs && raw.subtabs.hideAppName !== undefined ? !!raw.subtabs.hideAppName : false)) : false;
     const keybinds = normalizeKeybinds(raw && raw.subtabs && raw.subtabs.keybinds);
     const turboCfg = normalizeTurboSettings(raw && raw.turbo);
     const knowledgeCfg = normalizeKnowledgeSettings(raw && raw.knowledge);
+    const rteCodeCfg = normalizeRteCodeSettings(raw && raw.rteCode);
     const themesCfg = ThemeEngine
       ? ThemeEngine.normalizeThemesConfig(raw)
       : {
@@ -2288,11 +2332,12 @@
 
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.7.0',
-        modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, knowledgeQuickAttach: true, turboMode: false, inspectorMods: false, theming: false, loadingAnimation: false },
+        version: '1.8.0',
+        modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, richTextCodeBlocks: false, knowledgeQuickAttach: true, turboMode: false, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
         turbo: turboCfg,
         knowledge: knowledgeCfg,
+        rteCode: rteCodeCfg,
         hideAppName: false,
         inspectorMods: { mods: [] },
         themes: themesCfg,
@@ -2301,12 +2346,13 @@
     }
 
     return {
-      version: '1.7.0',
+      version: '1.8.0',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
         linkInterceptor: raw.modules ? raw.modules.linkInterceptor !== false : true,
         clipboardFix: raw.modules ? raw.modules.clipboardFix !== false : true,
+        richTextCodeBlocks: raw.modules ? raw.modules.richTextCodeBlocks === true : false,
         knowledgeQuickAttach: raw.modules ? raw.modules.knowledgeQuickAttach !== false : true,
         turboMode: raw.modules ? raw.modules.turboMode === true : false,
         inspectorMods: raw.modules ? !!raw.modules.inspectorMods : false,
@@ -2319,6 +2365,7 @@
       },
       turbo: turboCfg,
       knowledge: knowledgeCfg,
+      rteCode: rteCodeCfg,
       hideAppName: hideAppName,
       inspectorMods: {
         mods: Array.isArray(raw.inspectorMods && raw.inspectorMods.mods)

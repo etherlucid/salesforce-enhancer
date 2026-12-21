@@ -1140,7 +1140,7 @@
       <img src="icons/icon-48.png" alt="Salesforce Enhancer" class="brand-logo">
       <div class="brand-meta">
         <div class="brand-title">Salesforce Enhancer</div>
-        <span class="brand-version">v1.7.0</span>
+        <span class="brand-version">v1.8.0</span>
       </div>
     </div>
 
@@ -1150,7 +1150,7 @@
         <span class="nav-item-left">
           <span>Plugins</span>
         </span>
-        <span class="nav-badge" id="pluginsActiveCountPill">4</span>
+        <span class="nav-badge" id="pluginsActiveCountPill">5</span>
       </button>
       <button type="button" class="nav-item" data-nav-page="keybinds" id="navBtnKeybinds">
         <span class="nav-item-left">
@@ -1296,6 +1296,39 @@
             <label class="switch">
               <input type="checkbox" id="chkModClipboardFix" checked>
               <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Rich Text Code Blocks -->
+        <div class="plugin-card" data-plugin-kind="builtin" data-plugin-search="rich text code blocks inline backtick pills multiline pre syntax quill chatter feed case notes toolbar">
+          <div class="plugin-card-head">
+            <div>
+              <div class="plugin-title-row">
+                <span class="plugin-name">Rich Text Code Blocks</span>
+                <span class="tag-pill">Built-in</span>
+              </div>
+              <div class="plugin-desc">
+                Adds Inline Code &amp; Code Block toolbar buttons to Rich Text editors, renders inline `backtick` pills in Feeds, and bridges multiline code blocks for Chatter FeedItem sync.
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkModRichTextCodeBlocks">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="plugin-card-footer" style="flex-direction:column; align-items:flex-start; gap:7px;">
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkRteToolbarButtons" checked>
+              <span>Inline Code (&lt;/&gt;) &amp; Code Block toolbar buttons</span>
+            </label>
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkRteBacktickPills" checked>
+              <span>Render `backtick` inline code pills in Case Feeds &amp; read-only fields</span>
+            </label>
+            <label class="sub-check-label">
+              <input type="checkbox" id="chkRteChatterBridge" checked>
+              <span>Bridge &lt;pre&gt; &harr; multiline &lt;code&gt; on Save/Load for Chatter FeedItem compatibility</span>
             </label>
           </div>
         </div>

@@ -1579,10 +1579,29 @@
       .slds-rich-text-editor__output pre,
       .slds-rich-text-editor__output code,
       .forceOutputRichText pre,
-      .forceOutputRichText code {
+      .forceOutputRichText code,
+      .uiOutputRichText pre,
+      .uiOutputRichText code,
+      .outputRichText pre,
+      .outputRichText code {
         background-color: var(--sfe-surface-alt) !important;
         color: var(--sfe-text) !important;
         border: 1px solid var(--sfe-border) !important;
+      }
+      pre,
+      pre.ql-syntax,
+      .slds-rich-text-editor__output pre,
+      .forceOutputRichText pre,
+      .uiOutputRichText pre,
+      .outputRichText pre {
+        white-space: pre-wrap !important;
+        overflow-wrap: break-word !important;
+      }
+      .slds-rich-text-editor__output code,
+      .forceOutputRichText code,
+      .uiOutputRichText code,
+      .outputRichText code {
+        white-space: pre-wrap !important;
       }
       pre code {
         border: none !important;
@@ -2079,6 +2098,13 @@
         color: var(--sfe-text) !important;
         border: 1px solid var(--sfe-border) !important;
       }
+      pre,
+      pre.ql-syntax,
+      [part="formatted-rich-text"] pre,
+      [part="formatted-rich-text"] code {
+        white-space: pre-wrap !important;
+        overflow-wrap: break-word !important;
+      }
       pre code,
       [part="formatted-rich-text"] pre code {
         border: none !important;
@@ -2289,6 +2315,12 @@
           if (s && s.modules && s.modules.turboMode === true && typeof syncTurboToShadowRoot === 'function') {
             syncTurboToShadowRoot(shadowRoot, s);
           }
+          if (s && s.modules && s.modules.richTextCodeBlocks === true && typeof syncRteCodeToShadowRoot === 'function') {
+            syncRteCodeToShadowRoot(shadowRoot, s);
+          }
+        }
+        if (typeof onRichTextShadowAttached === 'function') {
+          onRichTextShadowAttached(this, shadowRoot);
         }
       } catch (_) {}
       return shadowRoot;
@@ -2401,13 +2433,31 @@
     };
   }
 
+  const DEFAULT_RTE_CODE_SETTINGS = {
+    toolbarButtons: true,
+    inlineBacktickPills: true,
+    chatterSaveBridge: true
+  };
+
+  function normalizeRteCodeSettings(rawRte) {
+    if (!rawRte || typeof rawRte !== 'object') {
+      return Object.assign({}, DEFAULT_RTE_CODE_SETTINGS);
+    }
+    return {
+      toolbarButtons: rawRte.toolbarButtons !== false,
+      inlineBacktickPills: rawRte.inlineBacktickPills !== false,
+      chatterSaveBridge: rawRte.chatterSaveBridge !== false
+    };
+  }
+
   const DEFAULT_SETTINGS = {
-    version: '1.7.0',
+    version: '1.8.0',
     modules: {
       subtabs: true,
       quickViews: true,
       linkInterceptor: true,
       clipboardFix: true,
+      richTextCodeBlocks: false,
       knowledgeQuickAttach: true,
       turboMode: false,
       inspectorMods: false,
@@ -2420,6 +2470,7 @@
     },
     turbo: Object.assign({}, DEFAULT_TURBO_SETTINGS),
     knowledge: Object.assign({}, DEFAULT_KNOWLEDGE_SETTINGS),
+    rteCode: Object.assign({}, DEFAULT_RTE_CODE_SETTINGS),
     hideAppName: false,
     inspectorMods: {
       mods: []
@@ -2447,6 +2498,7 @@
     const keybinds = normalizeKeybinds(raw.subtabs && raw.subtabs.keybinds);
     const turbo = normalizeTurboSettings(raw.turbo);
     const knowledge = normalizeKnowledgeSettings(raw.knowledge);
+    const rteCode = normalizeRteCodeSettings(raw.rteCode);
     const themes = (window.SFEThemes || SFEThemes)
       ? (window.SFEThemes || SFEThemes).normalizeThemesConfig(raw)
       : {
@@ -2456,12 +2508,13 @@
         };
 
     const res = {
-      version: '1.7.0',
+      version: '1.8.0',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
         linkInterceptor: raw.modules ? raw.modules.linkInterceptor !== false : true,
         clipboardFix: raw.modules ? raw.modules.clipboardFix !== false : true,
+        richTextCodeBlocks: raw.modules ? raw.modules.richTextCodeBlocks === true : false,
         knowledgeQuickAttach: raw.modules ? raw.modules.knowledgeQuickAttach !== false : true,
         turboMode: raw.modules ? raw.modules.turboMode === true : false,
         inspectorMods: raw.modules ? !!raw.modules.inspectorMods : false,
@@ -2474,6 +2527,7 @@
       },
       turbo,
       knowledge,
+      rteCode,
       hideAppName: hideAppName,
       inspectorMods: {
         mods: Array.isArray(raw.inspectorMods && raw.inspectorMods.mods)
@@ -11508,6 +11562,9 @@
           if (typeof applyKnowledgeQuickAttachSettings === 'function') {
             applyKnowledgeQuickAttachSettings(s);
           }
+          if (typeof applyRichTextCodeBlocksSettings === 'function') {
+            applyRichTextCodeBlocksSettings(s);
+          }
           scheduleAppearanceSettings(s);
 
           // Only re-scan Quick Views if Quick Views state changed or a Quick Views list is currently open
@@ -12257,37 +12314,165 @@
       const origXhrOpen = XMLHttpRequest.prototype.open;
       XMLHttpRequest.prototype.open = function (method, url) {
         try {
-          this._sfeReqUrl = typeof url === 'string' && url.includes('/aura') ? url : '';
+          const rawUrl = typeof url === 'string' ? url : (url && typeof url.toString === 'function' ? url.toString() : '');
+          this._sfeRawUrl = rawUrl;
+          this._sfeMethod = typeof method === 'string' ? method.toUpperCase() : 'GET';
+          this._sfeReqUrl = rawUrl.includes('/aura') ? rawUrl : '';
+          this._sfeIsRecordApiUrl = /\/aura\b|\/ui-api\/records\b|\/sobjects\b/i.test(rawUrl);
+          this._sfeRespRawCache = undefined;
+          this._sfeRespTransformedCache = undefined;
+          this._sfeRespJsonTransformed = false;
         } catch (_) {}
         return origXhrOpen.apply(this, arguments);
       };
+
       const origXhrSend = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.send = function (body) {
+        let nextBody = body;
         try {
-          if (typeof body === 'string') {
-            extractModAuraAuthFromBody(body);
+          if (typeof transformOutgoingRichTextBody === 'function') {
+            nextBody = transformOutgoingRichTextBody(body, this._sfeRawUrl || '');
+          }
+          if (typeof nextBody === 'string') {
+            extractModAuraAuthFromBody(nextBody);
             if (typeof onKbAuraXhrSend === 'function') {
-              onKbAuraXhrSend(this, body);
+              onKbAuraXhrSend(this, nextBody);
             }
           }
         } catch (_) {}
+        if (nextBody !== body) {
+          return origXhrSend.call(this, nextBody);
+        }
         return origXhrSend.apply(this, arguments);
       };
+
+      const xhrRespTextDesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText');
+      if (xhrRespTextDesc && typeof xhrRespTextDesc.get === 'function' && xhrRespTextDesc.configurable) {
+        const origGetRespText = xhrRespTextDesc.get;
+        Object.defineProperty(XMLHttpRequest.prototype, 'responseText', {
+          configurable: true,
+          enumerable: xhrRespTextDesc.enumerable,
+          get: function () {
+            const raw = origGetRespText.call(this);
+            try {
+              if (
+                this._sfeIsRecordApiUrl &&
+                this.readyState === 4 &&
+                typeof raw === 'string' &&
+                (raw.includes('code') || raw.includes('`')) &&
+                typeof transformIncomingRichTextResponseText === 'function'
+              ) {
+                if (this._sfeRespRawCache === raw) {
+                  return this._sfeRespTransformedCache;
+                }
+                const transformed = transformIncomingRichTextResponseText(raw);
+                this._sfeRespRawCache = raw;
+                this._sfeRespTransformedCache = transformed;
+                return transformed;
+              }
+            } catch (_) {}
+            return raw;
+          }
+        });
+      }
+
+      const xhrRespDesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response');
+      if (xhrRespDesc && typeof xhrRespDesc.get === 'function' && xhrRespDesc.configurable) {
+        const origGetResp = xhrRespDesc.get;
+        Object.defineProperty(XMLHttpRequest.prototype, 'response', {
+          configurable: true,
+          enumerable: xhrRespDesc.enumerable,
+          get: function () {
+            const raw = origGetResp.call(this);
+            try {
+              if (this._sfeIsRecordApiUrl && this.readyState === 4) {
+                const rType = this.responseType || '';
+                if ((rType === '' || rType === 'text') && typeof raw === 'string' && (raw.includes('code') || raw.includes('`'))) {
+                  if (typeof transformIncomingRichTextResponseText === 'function') {
+                    if (this._sfeRespRawCache === raw) {
+                      return this._sfeRespTransformedCache;
+                    }
+                    const transformed = transformIncomingRichTextResponseText(raw);
+                    this._sfeRespRawCache = raw;
+                    this._sfeRespTransformedCache = transformed;
+                    return transformed;
+                  }
+                } else if (
+                  rType === 'json' &&
+                  raw &&
+                  typeof raw === 'object' &&
+                  !this._sfeRespJsonTransformed &&
+                  typeof transformIncomingRecordFieldsInObject === 'function' &&
+                  typeof isRichTextCodeBlocksEnabled === 'function' &&
+                  isRichTextCodeBlocksEnabled()
+                ) {
+                  this._sfeRespJsonTransformed = true;
+                  transformIncomingRecordFieldsInObject(raw, 0);
+                }
+              }
+            } catch (_) {}
+            return raw;
+          }
+        });
+      }
     } catch (_) {}
 
     try {
       const origFetch = window.fetch;
       if (typeof origFetch === 'function') {
         window.fetch = function (input, init) {
+          let nextInit = init;
+          let urlStr = '';
+          let isRecordApi = false;
           try {
-            if (init && typeof init.body === 'string') extractModAuraAuthFromBody(init.body);
-            const method = (init && init.method ? String(init.method) : 'GET').toUpperCase();
-            const urlStr = typeof input === 'string' ? input : (input && input.url ? String(input.url) : '');
+            urlStr = typeof input === 'string' ? input : (input && input.url ? String(input.url) : '');
+            isRecordApi = /\/aura\b|\/ui-api\/records\b|\/sobjects\b/i.test(urlStr);
+            if (init && init.body !== undefined && typeof transformOutgoingRichTextBody === 'function') {
+              const transformedBody = transformOutgoingRichTextBody(init.body, urlStr);
+              if (transformedBody !== init.body) {
+                nextInit = Object.assign({}, init, { body: transformedBody });
+              }
+            }
+            if (nextInit && typeof nextInit.body === 'string') {
+              extractModAuraAuthFromBody(nextInit.body);
+            }
+            const method = (nextInit && nextInit.method ? String(nextInit.method) : (input && input.method ? String(input.method) : 'GET')).toUpperCase();
             if ((method === 'PATCH' || method === 'POST' || method === 'DELETE') && /\/ui-api\/records\b/i.test(urlStr)) {
               scheduleModMutationRefresh();
             }
           } catch (_) {}
-          return origFetch.apply(this, arguments);
+
+          const fetchPromise = nextInit !== init
+            ? origFetch.call(this, input, nextInit)
+            : origFetch.apply(this, arguments);
+
+          if (
+            isRecordApi &&
+            typeof isRichTextCodeBlocksEnabled === 'function' &&
+            isRichTextCodeBlocksEnabled() &&
+            typeof transformIncomingRichTextResponseText === 'function'
+          ) {
+            return fetchPromise.then(async (res) => {
+              try {
+                if (!res || !res.clone || !isRichTextCodeBlocksEnabled()) return res;
+                const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+                if (ct && !/json|javascript|text/i.test(ct)) return res;
+                const rawText = await res.clone().text();
+                if (!rawText || (!rawText.includes('code') && !rawText.includes('`'))) return res;
+                const nextText = transformIncomingRichTextResponseText(rawText);
+                if (nextText !== rawText) {
+                  return new Response(nextText, {
+                    status: res.status,
+                    statusText: res.statusText,
+                    headers: res.headers
+                  });
+                }
+              } catch (_) {}
+              return res;
+            });
+          }
+
+          return fetchPromise;
         };
       }
     } catch (_) {}
@@ -18193,5 +18378,1921 @@
       setTimeout(refreshKnowledgeQuickAttach, 700);
     }
 
-  console.log('[Salesforce Enhancer v1.7.0] Ready: Modular shortcuts, Quick Views, Knowledge Quick Attach, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
+    // =========================================================================
+    // BUILT-IN PLUGIN: RICH TEXT CODE BLOCKS
+    // 1. Network round-trip bridge (<pre class="ql-syntax"> <-> multi-line <code>)
+    //    so Quill's native multi-line code blocks save cleanly into Rich Text Area
+    //    fields and Chatter FeedItem.RawBody triggers, and re-hydrate losslessly.
+    // 2. SLDS-native joined 2-button "Inline Code" + "Code Block" toolbar group
+    //    inside lightning-input-rich-text and Aura rich-text editors.
+    // =========================================================================
+    const RTE_PRE_TO_CODE_RE =
+      /<p(?:\s[^>]*)?>\s*<pre\b[^>]*>([\s\S]*?)<\/pre>\s*<\/p>|<pre\b[^>]*>([\s\S]*?)<\/pre>/gi;
+    const RTE_INLINE_CODE_OUTSIDE_PRE_RE =
+      /<pre\b[^>]*>[\s\S]*?<\/pre>|<code(?:\s[^>]*)?>([\s\S]*?)<\/code>/gi;
+    const RTE_PROTECTED_OR_BACKTICK_RE =
+      /<pre\b[^>]*>[\s\S]*?<\/pre>|<code\b[^>]*>[\s\S]*?<\/code>|<[^>]+>|`([^`<>\r\n]{1,200})`/gi;
+    const RTE_MULTILINE_CODE_TO_PRE_RE =
+      /<pre\b[^>]*>[\s\S]*?<\/pre>|<p(?:\s[^>]*)?>\s*<code(?:\s[^>]*)?>([\s\S]*?)<\/code>\s*<\/p>|<code(?:\s[^>]*)?>([\s\S]*?)<\/code>/gi;
+
+    // Pure fill="currentColor" closed <path> silhouettes (immune to global fill:currentColor!important rules)
+    const RTE_INLINE_CODE_ICON_SVG =
+      '<svg class="slds-button__icon" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" focusable="false" aria-hidden="true"><path d="M6.99 7.38L2.46 12.00L6.99 16.62A0.82 0.82 0 0 1 5.81 17.78L0.71 12.58A0.82 0.82 0 0 1 0.71 11.42L5.81 6.22A0.82 0.82 0 0 1 6.99 7.38Z M14.60 5.10L11.00 19.30A0.82 0.82 0 0 1 9.40 18.90L13.00 4.70A0.82 0.82 0 0 1 14.60 5.10Z M18.19 6.22L23.29 11.42A0.82 0.82 0 0 1 23.29 12.58L18.19 17.78A0.82 0.82 0 0 1 17.01 16.62L21.54 12.00L17.01 7.38A0.82 0.82 0 0 1 18.19 6.22Z"/></svg>';
+    const RTE_CODE_BLOCK_ICON_SVG =
+      '<svg class="slds-button__icon" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" focusable="false" aria-hidden="true"><path d="M4.30 2.80H19.70A3.00 3.00 0 0 1 22.70 5.80V18.20A3.00 3.00 0 0 1 19.70 21.20H4.30A3.00 3.00 0 0 1 1.30 18.20V5.80A3.00 3.00 0 0 1 4.30 2.80ZM4.30 4.45A1.35 1.35 0 0 0 2.95 5.80V18.20A1.35 1.35 0 0 0 4.30 19.55H19.70A1.35 1.35 0 0 0 21.05 18.20V5.80A1.35 1.35 0 0 0 19.70 4.45Z M6.97 8.20L10.47 11.50A0.82 0.82 0 0 1 10.47 12.70L6.97 16.00A0.82 0.82 0 0 1 5.83 14.80L8.70 12.10L5.83 9.40A0.82 0.82 0 0 1 6.97 8.20Z M12.30 14.48L17.20 14.48A0.82 0.82 0 0 1 17.20 16.12L12.30 16.12A0.82 0.82 0 0 1 12.30 14.48Z"/></svg>';
+
+    const RTE_SKIP_INCOMING_KEYS = new Set([
+      'segments',
+      'messageSegments',
+      'feedElements',
+      'feedElement',
+      'chatterFeed',
+      'RawBody'
+    ]);
+
+    const rteLastRangeByEditor = new WeakMap();
+    const rteBoundEditors = new WeakSet();
+    const rteKnownRoots = new Set();
+    let rteIsDispatchingSyntheticPaste = false;
+    let sfeRteCodeShadowSheet = null;
+    let sfeRteCodeShadowReady = false;
+    let rteScanTimer = null;
+
+    function getRteCodeSettings() {
+      const s = cachedSettings || getEnhancerSettings();
+      const enabled = Boolean(s && s.modules && s.modules.richTextCodeBlocks === true);
+      const cfg = normalizeRteCodeSettings(s && s.rteCode);
+      return { enabled, cfg };
+    }
+
+    function isRichTextCodeBlocksEnabled() {
+      return getRteCodeSettings().enabled;
+    }
+
+    function isRteChatterSaveBridgeEnabled() {
+      const { enabled, cfg } = getRteCodeSettings();
+      return enabled && cfg.chatterSaveBridge !== false;
+    }
+
+    function useEditorInlineCodeBlots() {
+      const { enabled, cfg } = getRteCodeSettings();
+      return enabled && cfg.inlineBacktickPills !== false && cfg.chatterSaveBridge !== false;
+    }
+
+    function escapeRteHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function convertInlineCodeToBackticks(html) {
+      if (typeof html !== 'string' || !/<code\b/i.test(html)) return html;
+      return html.replace(RTE_INLINE_CODE_OUTSIDE_PRE_RE, (match, codeInner) => {
+        if (codeInner === undefined) return match; // Inside <pre>...</pre> -> leave intact
+        if (/[\r\n]|<br\s*\/?>/i.test(codeInner)) return match; // Multi-line code -> leave intact
+        const cleaned = codeInner
+          .replace(/<[^>]+>/g, '')
+          .replace(/\u200B|&#8203;/gi, '');
+        if (!cleaned) return '';
+        if (cleaned.startsWith('`') && cleaned.endsWith('`') && cleaned.length >= 2) {
+          return cleaned;
+        }
+        return '`' + cleaned + '`';
+      });
+    }
+
+    function convertPreToMultilineCode(html, { convertInlineToBackticks = true } = {}) {
+      if (typeof html !== 'string') return html;
+      let out = html;
+      // 1. Convert single-line inline <code> (outside <pre>) to `backticks` BEFORE converting <pre> -> <p><code>
+      if (convertInlineToBackticks && /<code\b/i.test(out)) {
+        out = convertInlineCodeToBackticks(out);
+      }
+      // 2. Convert <pre> blocks -> <p><code>...</code></p>
+      if (/<pre\b/i.test(out)) {
+        out = out.replace(RTE_PRE_TO_CODE_RE, (_match, pInner, bareInner) => {
+          let inner = pInner !== undefined ? pInner : bareInner;
+          const wrappedCode = inner.match(/^\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*$/i);
+          if (wrappedCode) {
+            inner = wrappedCode[1];
+          }
+          inner = inner
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<\/?span\b[^>]*>/gi, '')
+            .replace(/\u200B|&#8203;/gi, '')
+            .replace(/\r\n|\r/g, '\n')
+            .replace(/\n$/, '');
+          if (!inner) return '<p><br></p>';
+          return `<p><code>${inner}</code></p>`;
+        });
+      }
+      if (/\u200B|&#8203;/i.test(out)) {
+        out = out
+          .replace(/<code(?:\s[^>]*)?>(?:\u200B|&#8203;)*<\/code>/gi, '')
+          .replace(/\u200B|&#8203;/gi, '');
+      }
+      return out;
+    }
+
+    function convertBackticksToInlineCode(html) {
+      if (typeof html !== 'string') return html;
+      const firstBt = html.indexOf('`');
+      if (firstBt === -1 || html.indexOf('`', firstBt + 1) === -1) return html;
+      return html.replace(RTE_PROTECTED_OR_BACKTICK_RE, (match, btInner) => {
+        if (btInner === undefined) return match; // Protected <pre>, <code>, or HTML tag
+        if (!btInner.trim()) return match;
+        return `<code>${btInner}</code>`;
+      });
+    }
+
+    function convertMultilineCodeToPre(html, { hydrateBackticksToCode = false } = {}) {
+      if (typeof html !== 'string') return html;
+      let out = html;
+      if (/<\/code>/i.test(out) && /[\r\n]/.test(out)) {
+        out = out.replace(RTE_MULTILINE_CODE_TO_PRE_RE, (match, pInner, bareInner) => {
+          if (pInner === undefined && bareInner === undefined) {
+            return match; // Already inside <pre>
+          }
+          const inner = pInner !== undefined ? pInner : bareInner;
+          if (!/[\r\n]/.test(inner)) {
+            return match; // Single-line inline <code>foo</code> -> leave untouched
+          }
+          const normalized = inner.replace(/\r\n|\r/g, '\n');
+          return `<pre class="ql-syntax" spellcheck="false">${normalized}</pre>`;
+        });
+      }
+      if (hydrateBackticksToCode && out.includes('`')) {
+        out = convertBackticksToInlineCode(out);
+      }
+      return out;
+    }
+
+    function isEmailOutgoingNode(node) {
+      if (!node || typeof node !== 'object') return false;
+      const descriptor = typeof node.descriptor === 'string' ? node.descriptor : '';
+      if (/email/i.test(descriptor)) return true;
+      const objType = String(node.apiName || node.sobjectType || node.entityApiName || '');
+      if (/^EmailMessage$/i.test(objType)) return true;
+      const actionName = String(node.actionName || node.quickActionApiName || node.quickActionName || node.targetName || '');
+      if (/email/i.test(actionName)) return true;
+      if (
+        Object.prototype.hasOwnProperty.call(node, 'HtmlBody') ||
+        Object.prototype.hasOwnProperty.call(node, 'htmlBody') ||
+        Object.prototype.hasOwnProperty.call(node, 'emailBody') ||
+        Object.prototype.hasOwnProperty.call(node, 'ToAddress') ||
+        Object.prototype.hasOwnProperty.call(node, 'toAddress') ||
+        Object.prototype.hasOwnProperty.call(node, 'FromAddress') ||
+        Object.prototype.hasOwnProperty.call(node, 'fromAddress')
+      ) {
+        return true;
+      }
+      return false;
+    }
+
+    function walkOutgoingRichTextPayload(node, depth, opts) {
+      if (!node || typeof node !== 'object' || depth > 28) return false;
+      // Never rewrite HTML inside outgoing Email drafts or sent EmailMessage actions
+      if (!Array.isArray(node) && isEmailOutgoingNode(node)) return false;
+      const options = opts || { convertInlineToBackticks: true };
+      let modified = false;
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+          const item = node[i];
+          if (typeof item === 'string') {
+            if (/<(?:pre|code)\b|\u200B|&#8203;/i.test(item)) {
+              const trimmed = item.trim();
+              if (
+                (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+                (trimmed.startsWith('[') && trimmed.endsWith(']'))
+              ) {
+                try {
+                  const innerObj = JSON.parse(item);
+                  if (walkOutgoingRichTextPayload(innerObj, depth + 1, options)) {
+                    node[i] = JSON.stringify(innerObj);
+                    modified = true;
+                    continue;
+                  }
+                } catch (_) {}
+              }
+              const next = convertPreToMultilineCode(item, options);
+              if (next !== item) {
+                node[i] = next;
+                modified = true;
+              }
+            }
+          } else if (item && typeof item === 'object') {
+            if (isEmailOutgoingNode(item)) continue;
+            if (walkOutgoingRichTextPayload(item, depth + 1, options)) modified = true;
+          }
+        }
+        return modified;
+      }
+
+      for (const key of Object.keys(node)) {
+        if (/^(?:htmlBody|HtmlBody|emailBody|EmailBody)$/i.test(key)) continue;
+        const val = node[key];
+        if (typeof val === 'string') {
+          if (/<(?:pre|code)\b|\u200B|&#8203;/i.test(val)) {
+            const trimmed = val.trim();
+            if (
+              (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+              (trimmed.startsWith('[') && trimmed.endsWith(']'))
+            ) {
+              try {
+                const innerObj = JSON.parse(val);
+                if (walkOutgoingRichTextPayload(innerObj, depth + 1, options)) {
+                  node[key] = JSON.stringify(innerObj);
+                  modified = true;
+                  continue;
+                }
+              } catch (_) {}
+            }
+            const next = convertPreToMultilineCode(val, options);
+            if (next !== val) {
+              node[key] = next;
+              modified = true;
+            }
+          }
+        } else if (val && typeof val === 'object') {
+          if (walkOutgoingRichTextPayload(val, depth + 1, options)) modified = true;
+        }
+      }
+      return modified;
+    }
+
+    function transformOutgoingRichTextBody(body, urlStr) {
+      if (!isRteChatterSaveBridgeEnabled() || !body) return body;
+      if (/EmailMessage|sendEmail/i.test(urlStr || '')) return body;
+      const { cfg } = getRteCodeSettings();
+      const opts = { convertInlineToBackticks: cfg.inlineBacktickPills !== false };
+
+      if (typeof FormData !== 'undefined' && body instanceof FormData) {
+        try {
+          if (body.has('message')) {
+            const msgStr = body.get('message');
+            if (typeof msgStr === 'string' && /<(?:pre|code)\b|ql-syntax|\u200B|&#8203;/i.test(msgStr)) {
+              const msgObj = JSON.parse(msgStr);
+              if (walkOutgoingRichTextPayload(msgObj, 0, opts)) {
+                body.set('message', JSON.stringify(msgObj));
+              }
+            }
+          }
+        } catch (_) {}
+        return body;
+      }
+
+      if (typeof body !== 'string') return body;
+      if (!/(?:<|%3C)(?:pre|code)\b|ql-syntax|\u200B|%E2%80%8B|&#8203;|%26%238203%3B/i.test(body)) return body;
+
+      // 1. Aura form-urlencoded payload (message=%7B...)
+      if (body.includes('message=')) {
+        try {
+          const params = new URLSearchParams(body);
+          const msgStr = params.get('message');
+          if (msgStr && /<(?:pre|code)\b|\u200B|&#8203;/i.test(msgStr)) {
+            const msgObj = JSON.parse(msgStr);
+            if (walkOutgoingRichTextPayload(msgObj, 0, opts)) {
+              const encodedMsg = encodeURIComponent(JSON.stringify(msgObj));
+              if (/(?:^|&)message=[^&]*/.test(body)) {
+                return body.replace(/(^|&)message=[^&]*/, `$1message=${encodedMsg}`);
+              }
+              params.set('message', JSON.stringify(msgObj));
+              return params.toString();
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 2. JSON payload (/services/data/.../ui-api/records, /sobjects/, etc.)
+      const trimmed = body.trim();
+      if (
+        (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+        /\/(?:ui-api\/records|sobjects)\b/i.test(urlStr || '')
+      ) {
+        try {
+          const parsed = JSON.parse(body);
+          if (walkOutgoingRichTextPayload(parsed, 0, opts)) {
+            return JSON.stringify(parsed);
+          }
+        } catch (_) {}
+      }
+
+      return body;
+    }
+
+    function shouldHydrateIncomingRichTextString(str, hydrateBackticks) {
+      if (typeof str !== 'string') return false;
+      if (str.includes('code>') && /[\r\n]/.test(str)) return true;
+      if (hydrateBackticks) {
+        const i1 = str.indexOf('`');
+        if (i1 !== -1 && str.indexOf('`', i1 + 1) !== -1) return true;
+      }
+      return false;
+    }
+
+    function transformIncomingRecordFieldsInObject(node, depth, opts) {
+      if (!node || typeof node !== 'object' || depth > 28) return false;
+      const options = opts || { hydrateBackticksToCode: useEditorInlineCodeBlots() };
+      const hydrateBt = Boolean(options.hydrateBackticksToCode);
+      let modified = false;
+
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+          const item = node[i];
+          if (item && typeof item === 'object') {
+            if (transformIncomingRecordFieldsInObject(item, depth + 1, options)) modified = true;
+          }
+        }
+        return modified;
+      }
+
+      // Never touch Chatter FeedItem / FeedComment records or ConnectApi markup segments
+      const objType = node.apiName || node.sobjectType || '';
+      if (objType === 'FeedItem' || objType === 'FeedComment') return false;
+      if (
+        typeof node.markupType === 'string' ||
+        node.type === 'MarkupBegin' ||
+        node.type === 'MarkupEnd'
+      ) {
+        return false;
+      }
+
+      for (const key of Object.keys(node)) {
+        if (RTE_SKIP_INCOMING_KEYS.has(key)) continue;
+        const val = node[key];
+        if (!val) continue;
+
+        if (key === 'fields' && typeof val === 'object' && !Array.isArray(val)) {
+          for (const fKey of Object.keys(val)) {
+            if (fKey === 'RawBody') continue;
+            const fEntry = val[fKey];
+            if (typeof fEntry === 'string') {
+              if (shouldHydrateIncomingRichTextString(fEntry, hydrateBt)) {
+                const next = convertMultilineCodeToPre(fEntry, options);
+                if (next !== fEntry) {
+                  val[fKey] = next;
+                  modified = true;
+                }
+              }
+            } else if (fEntry && typeof fEntry === 'object') {
+              if (shouldHydrateIncomingRichTextString(fEntry.value, hydrateBt)) {
+                const nextVal = convertMultilineCodeToPre(fEntry.value, options);
+                if (nextVal !== fEntry.value) {
+                  fEntry.value = nextVal;
+                  modified = true;
+                }
+              }
+              if (shouldHydrateIncomingRichTextString(fEntry.displayValue, hydrateBt)) {
+                const nextDisp = convertMultilineCodeToPre(fEntry.displayValue, options);
+                if (nextDisp !== fEntry.displayValue) {
+                  fEntry.displayValue = nextDisp;
+                  modified = true;
+                }
+              }
+            }
+          }
+          continue;
+        }
+
+        if (typeof val === 'string') {
+          if ((/__c$/i.test(key) || key === 'Description') && shouldHydrateIncomingRichTextString(val, hydrateBt)) {
+            const next = convertMultilineCodeToPre(val, options);
+            if (next !== val) {
+              node[key] = next;
+              modified = true;
+            }
+          }
+        } else if (typeof val === 'object') {
+          if (
+            (/__c$/i.test(key) || key === 'Description') &&
+            shouldHydrateIncomingRichTextString(val.value, hydrateBt)
+          ) {
+            const next = convertMultilineCodeToPre(val.value, options);
+            if (next !== val.value) {
+              val.value = next;
+              modified = true;
+            }
+          }
+          if (transformIncomingRecordFieldsInObject(val, depth + 1, options)) modified = true;
+        }
+      }
+
+      return modified;
+    }
+
+    function transformIncomingRichTextResponseText(rawText) {
+      if (!isRteChatterSaveBridgeEnabled() || typeof rawText !== 'string') return rawText;
+      const hydrateBt = useEditorInlineCodeBlots();
+      const hasCodeWithNewline =
+        rawText.includes('code') &&
+        (rawText.includes('\\n') || rawText.includes('\n') || rawText.includes('\\r'));
+      const firstBt = hydrateBt ? rawText.indexOf('`') : -1;
+      const hasBackticks = firstBt !== -1 && rawText.indexOf('`', firstBt + 1) !== -1;
+      if (!hasCodeWithNewline && !hasBackticks) {
+        return rawText;
+      }
+
+      let prefix = '';
+      let suffix = '';
+      let jsonBody = rawText;
+
+      if (!jsonBody.startsWith('{') && !jsonBody.startsWith('[')) {
+        const firstBrace = jsonBody.indexOf('{');
+        if (firstBrace > 0 && firstBrace <= 32) {
+          prefix = jsonBody.slice(0, firstBrace);
+          jsonBody = jsonBody.slice(firstBrace);
+        } else {
+          return rawText;
+        }
+      }
+      if (jsonBody.endsWith('*/')) {
+        const lastBrace = jsonBody.lastIndexOf('}');
+        if (lastBrace > 0) {
+          suffix = jsonBody.slice(lastBrace + 1);
+          jsonBody = jsonBody.slice(0, lastBrace + 1);
+        }
+      }
+
+      try {
+        const parsed = JSON.parse(jsonBody);
+        if (transformIncomingRecordFieldsInObject(parsed, 0, { hydrateBackticksToCode: hydrateBt })) {
+          return prefix + JSON.stringify(parsed) + suffix;
+        }
+      } catch (_) {}
+      return rawText;
+    }
+
+    function patchLightningInputRichTextPrototype(hostEl) {
+      if (!hostEl || typeof hostEl !== 'object') return;
+      try {
+        let proto = Object.getPrototypeOf(hostEl);
+        let steps = 0;
+        while (proto && proto !== HTMLElement.prototype && steps < 8) {
+          if (proto._sfePatchedRichTextValue) return;
+          const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+          if (desc && typeof desc.set === 'function' && desc.configurable) {
+            const origSet = desc.set;
+            const origGet = desc.get;
+            Object.defineProperty(proto, 'value', {
+              configurable: true,
+              enumerable: desc.enumerable,
+              get: origGet,
+              set: function (v) {
+                let next = v;
+                try {
+                  const hydrateBt = useEditorInlineCodeBlots();
+                  if (
+                    isRteChatterSaveBridgeEnabled() &&
+                    shouldHydrateIncomingRichTextString(v, hydrateBt)
+                  ) {
+                    next = convertMultilineCodeToPre(v, { hydrateBackticksToCode: hydrateBt });
+                  }
+                } catch (_) {}
+                return origSet.call(this, next);
+              }
+            });
+            Object.defineProperty(proto, '_sfePatchedRichTextValue', {
+              value: true,
+              configurable: true,
+              enumerable: false
+            });
+            return;
+          }
+          proto = Object.getPrototypeOf(proto);
+          steps++;
+        }
+      } catch (_) {}
+    }
+
+    function generateRteCodeCSS() {
+      return `
+        .ql-editor pre.ql-syntax,
+        .slds-rich-text-editor__textarea pre.ql-syntax,
+        [part="formatted-rich-text"] pre,
+        .slds-rich-text-editor__output pre,
+        .forceOutputRichText pre,
+        .uiOutputRichText pre,
+        .outputRichText pre {
+          display: block !important;
+          white-space: pre-wrap !important;
+          overflow-wrap: break-word !important;
+          word-break: break-word !important;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+          font-size: 0.8125rem !important;
+          line-height: 1.5 !important;
+          padding: 0.5rem 0.75rem !important;
+          margin: 0.375rem 0 !important;
+          border-radius: 0.25rem !important;
+          background-color: var(--sfe-surface-alt, #f3f3f3) !important;
+          color: var(--sfe-text, #181818) !important;
+          border: 1px solid var(--sfe-border, #dddbda) !important;
+          tab-size: 4 !important;
+        }
+        .ql-editor :not(pre) > code,
+        .slds-rich-text-editor__textarea :not(pre) > code,
+        [part="formatted-rich-text"] :not(pre) > code,
+        .slds-rich-text-editor__output :not(pre) > code,
+        .forceOutputRichText :not(pre) > code,
+        .uiOutputRichText :not(pre) > code,
+        .outputRichText :not(pre) > code {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+          font-size: 0.85em !important;
+          padding: 0.1rem 0.32rem !important;
+          border-radius: 0.25rem !important;
+          background-color: var(--sfe-surface-alt, #f3f3f3) !important;
+          color: var(--sfe-text, #181818) !important;
+          border: 1px solid var(--sfe-border, #dddbda) !important;
+          white-space: pre-wrap !important;
+          overflow-wrap: break-word !important;
+        }
+        code.sfe-inline-code-pill {
+          display: inline !important;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+          font-size: 0.85em !important;
+          line-height: inherit !important;
+          padding: 0.08rem 0.34rem !important;
+          margin: 0 0.06rem !important;
+          border-radius: 0.25rem !important;
+          background-color: var(--sfe-surface-alt, rgba(27, 31, 36, 0.07)) !important;
+          color: var(--sfe-text, #181818) !important;
+          border: 1px solid var(--sfe-border, rgba(27, 31, 36, 0.14)) !important;
+          white-space: break-spaces !important;
+          vertical-align: baseline !important;
+        }
+        .slds-rich-text-editor__toolbar {
+          padding-left: 0.5rem !important;
+          padding-right: 0.5rem !important;
+        }
+        [data-sfe-rte-fontfamily="1"] {
+          width: 8.25rem !important;
+          max-width: 8.25rem !important;
+          min-width: 0 !important;
+        }
+        [data-sfe-rte-fontsize="1"] {
+          width: 4.5rem !important;
+          max-width: 4.5rem !important;
+          min-width: 0 !important;
+        }
+        button[data-sfe-rte-compact-combo="1"] {
+          min-width: 0 !important;
+          padding-left: 0.5rem !important;
+          padding-right: 1.5rem !important;
+        }
+        li[data-sfe-rte-prev-last="1"],
+        li[data-sfe-rte-prev-last="1"] > * {
+          --slds-c-button-radius-border: 0px !important;
+          --sds-c-button-radius-border: 0px !important;
+        }
+        li[data-sfe-rte-prev-last="1"] button,
+        button[data-sfe-rte-joined-mid="1"] {
+          border-top-right-radius: 0 !important;
+          border-bottom-right-radius: 0 !important;
+        }
+        .sfe-rte-code-group {
+          display: inline-flex !important;
+          align-items: center !important;
+          list-style: none !important;
+          margin: 0 0.25rem 0.25rem 0 !important;
+          padding: 0 !important;
+          vertical-align: middle !important;
+        }
+        li.sfe-rte-code-item {
+          display: inline-flex !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        button[data-sfe-inline-code="1"],
+        button[data-sfe-code-block="1"] {
+          width: 2rem !important;
+          height: 2rem !important;
+          padding: 0 !important;
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          border: 1px solid var(--sfe-border, var(--lwc-colorBorderButtonDefault, #dddbda)) !important;
+          background-color: var(--sfe-surface, var(--lwc-buttonColorBackgroundPrimary, #ffffff)) !important;
+          color: var(--sfe-text, var(--lwc-colorTextIconDefault, #706e6b)) !important;
+          cursor: pointer !important;
+          transition: background-color 0.1s ease, color 0.1s ease, border-color 0.1s ease !important;
+        }
+        ul.slds-button-group-list > li.sfe-rte-code-item:not(:first-child) button {
+          margin-left: -1px !important;
+        }
+        ul.slds-button-group-list > li.sfe-rte-code-item:not(:last-child) button {
+          border-radius: 0 !important;
+        }
+        ul.slds-button-group-list > li.sfe-rte-code-item:first-child:last-child button {
+          border-radius: 0.25rem !important;
+        }
+        ul.slds-button-group-list > li.sfe-rte-code-item:first-child:not(:last-child) button {
+          border-radius: 0.25rem 0 0 0.25rem !important;
+        }
+        ul.slds-button-group-list > li.sfe-rte-code-item:last-child:not(:first-child) button {
+          border-radius: 0 0.25rem 0.25rem 0 !important;
+        }
+        button[data-sfe-inline-code="1"]:hover,
+        button[data-sfe-code-block="1"]:hover {
+          background-color: var(--sfe-surface-alt, #f3f3f3) !important;
+          color: var(--sfe-text, #181818) !important;
+          position: relative !important;
+          z-index: 1 !important;
+        }
+        button[data-sfe-inline-code="1"].slds-is-selected,
+        button[data-sfe-inline-code="1"][aria-pressed="true"],
+        button[data-sfe-code-block="1"].slds-is-selected,
+        button[data-sfe-code-block="1"][aria-pressed="true"] {
+          background-color: var(--sfe-accent, #0176d3) !important;
+          border-color: var(--sfe-accent, #0176d3) !important;
+          color: var(--sfe-accent-contrast, #ffffff) !important;
+          position: relative !important;
+          z-index: 2 !important;
+        }
+        button[data-sfe-inline-code="1"] svg.slds-button__icon,
+        button[data-sfe-code-block="1"] svg.slds-button__icon {
+          width: 1.0625rem !important;
+          height: 1.0625rem !important;
+          fill: currentColor !important;
+          stroke: none !important;
+          pointer-events: none !important;
+        }
+      `;
+    }
+
+    function getSharedRteCodeShadowSheet() {
+      if (sfeRteCodeShadowSheet) return sfeRteCodeShadowSheet;
+      try {
+        if (typeof CSSStyleSheet === 'function' && CSSStyleSheet.prototype.replaceSync) {
+          sfeRteCodeShadowSheet = new CSSStyleSheet();
+        }
+      } catch (_) {}
+      return sfeRteCodeShadowSheet;
+    }
+
+    function ensureRteCodeLightDomStyles() {
+      if (!document.head && !document.documentElement) return;
+      let st = document.getElementById('sfe-rte-code-styles');
+      if (!isRichTextCodeBlocksEnabled()) {
+        if (st) st.remove();
+        return;
+      }
+      if (!st) {
+        st = document.createElement('style');
+        st.id = 'sfe-rte-code-styles';
+        st.textContent = generateRteCodeCSS();
+        (document.head || document.documentElement).appendChild(st);
+      }
+    }
+
+    function syncRteCodeToShadowRoot(shadowRoot, settings) {
+      if (!shadowRoot || shadowRoot.adoptedStyleSheets === undefined) return;
+      const s = settings || cachedSettings || getEnhancerSettings();
+      if (!s || !s.modules || s.modules.richTextCodeBlocks !== true) return;
+      const sheet = getSharedRteCodeShadowSheet();
+      if (!sheet) return;
+      if (!sfeRteCodeShadowReady) {
+        try {
+          sheet.replaceSync(generateRteCodeCSS());
+          sfeRteCodeShadowReady = true;
+        } catch (_) {}
+      }
+      try {
+        const current = shadowRoot.adoptedStyleSheets;
+        if (Array.isArray(current) && !current.includes(sheet)) {
+          shadowRoot.adoptedStyleSheets = [...current, sheet];
+        }
+      } catch (_) {}
+    }
+
+    function syncRteCodeToAllShadowRoots(settings) {
+      const enabled = Boolean(settings && settings.modules && settings.modules.richTextCodeBlocks === true);
+      ensureRteCodeLightDomStyles();
+      const sheet = getSharedRteCodeShadowSheet();
+      if (!enabled) {
+        if (sheet && sfeRteCodeShadowReady) {
+          try {
+            sheet.replaceSync('');
+            sfeRteCodeShadowReady = false;
+          } catch (_) {}
+        }
+        return;
+      }
+      if (sheet && !sfeRteCodeShadowReady) {
+        try {
+          sheet.replaceSync(generateRteCodeCSS());
+          sfeRteCodeShadowReady = true;
+        } catch (_) {}
+      }
+      for (const sr of nativeShadowRoots) {
+        if (!sr || sr.host?.isConnected === false) continue;
+        syncRteCodeToShadowRoot(sr, settings);
+      }
+    }
+
+    function findClosestInEditor(node, tagLower, qlEditor) {
+      let cur = node && node.nodeType === 3 ? node.parentElement : node;
+      while (cur && cur !== qlEditor) {
+        if (cur.nodeType === 1 && cur.tagName && cur.tagName.toLowerCase() === tagLower) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+
+    function findDirectEditorChild(node, qlEditor) {
+      let cur = node && node.nodeType === 3 ? node.parentElement : node;
+      while (cur && cur.parentElement && cur.parentElement !== qlEditor) {
+        cur = cur.parentElement;
+      }
+      return cur && cur.parentElement === qlEditor ? cur : null;
+    }
+
+    function findQuillInstance(rteContainer, qlEditor) {
+      const qlContainer = (qlEditor && qlEditor.closest('.ql-container')) || (rteContainer && rteContainer.querySelector('.ql-container'));
+      const candidates = [qlContainer, qlEditor, rteContainer];
+      for (const el of candidates) {
+        if (!el) continue;
+        if (el.__quill && typeof el.__quill.format === 'function') return el.__quill;
+        if (el.quill && typeof el.quill.format === 'function') return el.quill;
+      }
+      if (window.Quill && typeof window.Quill.find === 'function' && qlContainer) {
+        try {
+          const q = window.Quill.find(qlContainer);
+          if (q && typeof q.format === 'function') return q;
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function getLiveRangeInEditor(qlEditor) {
+      if (!qlEditor || !qlEditor.isConnected) return null;
+      const root = typeof qlEditor.getRootNode === 'function' ? qlEditor.getRootNode() : document;
+
+      // 1. ShadowRoot.prototype.getSelection() (Chromium Shadow DOM)
+      if (root && root !== document && typeof root.getSelection === 'function') {
+        try {
+          const shadowSel = root.getSelection();
+          if (shadowSel && shadowSel.rangeCount > 0) {
+            const r = shadowSel.getRangeAt(0);
+            if (r && qlEditor.contains(r.commonAncestorContainer)) {
+              return r.cloneRange();
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 2. Selection.prototype.getComposedRanges() (Cross-browser Shadow DOM standard)
+      const docSel = window.getSelection ? window.getSelection() : null;
+      if (docSel && typeof docSel.getComposedRanges === 'function') {
+        try {
+          const composed =
+            typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot
+              ? docSel.getComposedRanges({ shadowRoots: [root] })
+              : docSel.getComposedRanges();
+          if (composed && composed.length > 0) {
+            const sr = composed[0];
+            if (
+              sr &&
+              sr.startContainer &&
+              sr.endContainer &&
+              qlEditor.contains(sr.startContainer) &&
+              qlEditor.contains(sr.endContainer)
+            ) {
+              const live = document.createRange();
+              live.setStart(sr.startContainer, sr.startOffset);
+              live.setEnd(sr.endContainer, sr.endOffset);
+              return live;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 3. Standard document Selection (Light DOM / Aura / LWC Synthetic Shadow)
+      if (docSel && docSel.rangeCount > 0) {
+        try {
+          const r = docSel.getRangeAt(0);
+          if (r && qlEditor.contains(r.commonAncestorContainer)) {
+            return r.cloneRange();
+          }
+        } catch (_) {}
+      }
+
+      // 4. Cached last range inside this editor
+      const cached = rteLastRangeByEditor.get(qlEditor);
+      if (cached && cached.startContainer && qlEditor.contains(cached.startContainer)) {
+        try {
+          return cached.cloneRange();
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function applySelectionRangeInEditor(qlEditor, range) {
+      if (!qlEditor || !range) return;
+      try {
+        qlEditor.focus({ preventScroll: true });
+      } catch (_) {
+        try {
+          qlEditor.focus();
+        } catch (__) {}
+      }
+      const root = typeof qlEditor.getRootNode === 'function' ? qlEditor.getRootNode() : document;
+      let applied = false;
+      if (root && root !== document && typeof root.getSelection === 'function') {
+        try {
+          const shadowSel = root.getSelection();
+          if (shadowSel && typeof shadowSel.removeAllRanges === 'function') {
+            shadowSel.removeAllRanges();
+            shadowSel.addRange(range);
+            applied = true;
+          }
+        } catch (_) {}
+      }
+      try {
+        const docSel = window.getSelection ? window.getSelection() : null;
+        if (docSel && (!applied || root === document)) {
+          docSel.removeAllRanges();
+          docSel.addRange(range);
+        }
+      } catch (_) {}
+      rteLastRangeByEditor.set(qlEditor, range.cloneRange());
+    }
+
+    function extractMultilineTextFromFragment(frag) {
+      const BLOCK_SET = new Set(['P', 'DIV', 'PRE', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE']);
+      const lines = [];
+      let currentLine = '';
+
+      const flushLine = () => {
+        lines.push(currentLine);
+        currentLine = '';
+      };
+
+      const walk = (node) => {
+        if (!node) return;
+        if (node.nodeType === 3) {
+          currentLine += node.nodeValue || '';
+          return;
+        }
+        if (node.nodeType !== 1 && node.nodeType !== 11) return;
+        const tag = node.tagName ? node.tagName.toUpperCase() : '';
+        if (tag === 'BR') {
+          flushLine();
+          return;
+        }
+        const isBlock = BLOCK_SET.has(tag);
+        for (let child = node.firstChild; child; child = child.nextSibling) {
+          walk(child);
+        }
+        if (isBlock) {
+          // Avoid double newline when an empty <p><br></p> already flushed on <br>
+          if (!(node.childNodes.length === 1 && node.firstChild.nodeName === 'BR')) {
+            flushLine();
+          }
+        }
+      };
+
+      walk(frag);
+      if (currentLine) lines.push(currentLine);
+      if (lines.length > 1 && lines[lines.length - 1] === '') {
+        lines.pop();
+      }
+      return lines.join('\n').replace(/\u200B/g, '');
+    }
+
+    function dispatchSyntheticEditorPaste(qlEditor, htmlStr, plainStr) {
+      const dt = new DataTransfer();
+      dt.setData('text/html', htmlStr);
+      dt.setData('text/plain', plainStr);
+      let evt;
+      try {
+        evt = new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clipboardData: dt
+        });
+      } catch (_) {
+        evt = new Event('paste', { bubbles: true, cancelable: true, composed: true });
+      }
+      if (!evt.clipboardData) {
+        try {
+          Object.defineProperty(evt, 'clipboardData', { value: dt, configurable: true });
+        } catch (_) {}
+      }
+      rteIsDispatchingSyntheticPaste = true;
+      try {
+        qlEditor.dispatchEvent(evt);
+      } finally {
+        rteIsDispatchingSyntheticPaste = false;
+      }
+    }
+
+    function findEnclosingBacktickSpan(textNode, offset) {
+      if (!textNode || textNode.nodeType !== 3) return null;
+      const val = textNode.nodeValue || '';
+      if (!val.includes('`')) return null;
+      const re = /`([^`\r\n]*)`/g;
+      let m;
+      while ((m = re.exec(val)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        // Cursor strictly inside `...` (between opening ` and closing `)
+        if (offset > start && offset < end) {
+          return { start, end, inner: m[1] };
+        }
+      }
+      return null;
+    }
+
+    function syncCodeButtonsState(toolbar, rteContainer, qlEditor) {
+      if (!toolbar || !qlEditor) return;
+      const inlineBtn = toolbar.querySelector('button[data-sfe-inline-code="1"]');
+      const blockBtn = toolbar.querySelector('button[data-sfe-code-block="1"]');
+      let isInlineActive = false;
+      let isBlockActive = false;
+
+      const quill = findQuillInstance(rteContainer, qlEditor);
+      if (quill && typeof quill.getFormat === 'function') {
+        try {
+          const sel = quill.getSelection();
+          if (sel) {
+            const fmt = quill.getFormat(sel) || {};
+            isBlockActive = Boolean(fmt['code-block']);
+            if (!isBlockActive && fmt.code) isInlineActive = true;
+          }
+        } catch (_) {}
+      }
+      const r = getLiveRangeInEditor(qlEditor);
+      if (r) {
+        if (!isBlockActive) {
+          isBlockActive = Boolean(findClosestInEditor(r.startContainer, 'pre', qlEditor));
+        }
+        if (!isBlockActive && !isInlineActive) {
+          if (findClosestInEditor(r.startContainer, 'code', qlEditor)) {
+            isInlineActive = true;
+          } else if (r.collapsed) {
+            isInlineActive = Boolean(findEnclosingBacktickSpan(r.startContainer, r.startOffset));
+          } else {
+            const selTxt = r.toString().replace(/\u200B/g, '');
+            if (selTxt.length >= 2 && selTxt.startsWith('`') && selTxt.endsWith('`')) {
+              isInlineActive = true;
+            } else if (
+              r.startContainer === r.endContainer &&
+              r.startContainer.nodeType === 3 &&
+              r.startOffset > 0 &&
+              r.startContainer.nodeValue[r.startOffset - 1] === '`' &&
+              r.startContainer.nodeValue[r.endOffset] === '`'
+            ) {
+              isInlineActive = true;
+            }
+          }
+        }
+      }
+
+      if (inlineBtn && inlineBtn.isConnected) {
+        inlineBtn.classList.toggle('slds-is-selected', isInlineActive);
+        inlineBtn.classList.toggle('ql-active', isInlineActive);
+        inlineBtn.setAttribute('aria-pressed', isInlineActive ? 'true' : 'false');
+      }
+      if (blockBtn && blockBtn.isConnected) {
+        blockBtn.classList.toggle('slds-is-selected', isBlockActive);
+        blockBtn.classList.toggle('ql-active', isBlockActive);
+        blockBtn.setAttribute('aria-pressed', isBlockActive ? 'true' : 'false');
+      }
+    }
+
+    function insertInlineTextInEditor(qlEditor, text) {
+      let ok = false;
+      try {
+        if (text === '') {
+          ok = Boolean(document.execCommand && document.execCommand('delete', false));
+        } else {
+          ok = Boolean(document.execCommand && document.execCommand('insertText', false, text));
+        }
+      } catch (_) {
+        ok = false;
+      }
+      if (!ok) {
+        const html = text ? `<span>${escapeRteHtml(text)}</span>` : '';
+        dispatchSyntheticEditorPaste(qlEditor, html, text);
+      }
+      return ok;
+    }
+
+    function toggleRichTextInlineCode(toolbar, rteContainer, qlEditor, capturedRange) {
+      if (!qlEditor) return;
+
+      // When Chatter save bridge + inline pills are enabled, render real inline <code> pills inside
+      // Quill's editor (monospace pill, zero visible backticks) and let the save bridge convert
+      // inline <code> <-> `backticks` transparently on Save / Load.
+      if (useEditorInlineCodeBlots()) {
+        const quill = findQuillInstance(rteContainer, qlEditor);
+        if (quill && typeof quill.format === 'function' && typeof quill.getFormat === 'function') {
+          try {
+            quill.focus();
+            const fmt = quill.getFormat() || {};
+            if (fmt['code-block']) {
+              quill.format('code-block', false, 'user');
+            }
+            quill.format('code', !fmt.code, 'user');
+            syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+            return;
+          } catch (_) {}
+        }
+
+        let range = capturedRange || getLiveRangeInEditor(qlEditor);
+        if (!range) {
+          range = document.createRange();
+          if (qlEditor.lastChild) {
+            range.selectNodeContents(qlEditor.lastChild);
+            range.collapse(false);
+          } else {
+            range.selectNodeContents(qlEditor);
+            range.collapse(false);
+          }
+        }
+
+        const activePre = findClosestInEditor(range.startContainer, 'pre', qlEditor);
+        if (activePre) {
+          const rawCode = (activePre.textContent || '')
+            .replace(/\u200B/g, '')
+            .replace(/\r\n|\r/g, '\n')
+            .replace(/\n$/, '');
+          const lines = rawCode.split('\n');
+          const paragraphsHtml = lines
+            .map((ln) => `<p>${ln ? `<code>${escapeRteHtml(ln)}</code>` : '<br>'}</p>`)
+            .join('');
+          const selectPreRange = document.createRange();
+          if (activePre.nextSibling) {
+            selectPreRange.setStart(activePre, 0);
+            selectPreRange.setEnd(activePre.nextSibling, 0);
+          } else {
+            selectPreRange.selectNode(activePre);
+          }
+          applySelectionRangeInEditor(qlEditor, selectPreRange);
+          dispatchSyntheticEditorPaste(qlEditor, paragraphsHtml, lines.join('\n'));
+        } else {
+          const startCode = findClosestInEditor(range.startContainer, 'code', qlEditor);
+          const endCode = findClosestInEditor(range.endContainer, 'code', qlEditor);
+          const activeCode = startCode && (!endCode || startCode === endCode) ? startCode : null;
+
+          if (activeCode) {
+            const beforeRange = document.createRange();
+            beforeRange.selectNodeContents(activeCode);
+            beforeRange.setEnd(range.startContainer, range.startOffset);
+
+            const afterRange = document.createRange();
+            afterRange.selectNodeContents(activeCode);
+            afterRange.setStart(range.endContainer, range.endOffset);
+
+            const beforeText = beforeRange.toString().replace(/\u200B/g, '');
+            const selText = range.toString().replace(/\u200B/g, '');
+            const afterText = afterRange.toString().replace(/\u200B/g, '');
+
+            const codeNodeRange = document.createRange();
+            codeNodeRange.selectNode(activeCode);
+            applySelectionRangeInEditor(qlEditor, codeNodeRange);
+
+            if (!range.collapsed) {
+              const nextHtml =
+                (beforeText ? `<code>${escapeRteHtml(beforeText)}</code>` : '') +
+                `<span>${escapeRteHtml(selText)}</span>` +
+                (afterText ? `<code>${escapeRteHtml(afterText)}</code>` : '');
+              dispatchSyntheticEditorPaste(qlEditor, nextHtml, beforeText + selText + afterText);
+            } else if (!beforeText && !afterText) {
+              dispatchSyntheticEditorPaste(qlEditor, '<span>&#8203;</span>', '\u200B');
+            } else if (!afterText) {
+              dispatchSyntheticEditorPaste(
+                qlEditor,
+                `<code>${escapeRteHtml(beforeText)}</code><span>&#8203;</span>`,
+                `${beforeText}\u200B`
+              );
+            } else {
+              const fullPlain = beforeText + afterText;
+              dispatchSyntheticEditorPaste(qlEditor, `<span>${escapeRteHtml(fullPlain)}</span>`, fullPlain);
+            }
+          } else if (!range.collapsed) {
+            const targetRange = range.cloneRange();
+            const fragText = extractMultilineTextFromFragment(targetRange.cloneContents());
+            applySelectionRangeInEditor(qlEditor, targetRange);
+            if (fragText.includes('\n')) {
+              const lines = fragText.split('\n');
+              const multiHtml = lines
+                .map((ln) => `<p>${ln ? `<code>${escapeRteHtml(ln)}</code>` : '<br>'}</p>`)
+                .join('');
+              dispatchSyntheticEditorPaste(qlEditor, multiHtml, fragText);
+            } else {
+              const singleText = targetRange.toString().replace(/\u200B/g, '') || fragText;
+              const unwrapped =
+                singleText.length >= 2 && singleText.startsWith('`') && singleText.endsWith('`')
+                  ? singleText.slice(1, -1)
+                  : singleText;
+              dispatchSyntheticEditorPaste(
+                qlEditor,
+                `<code>${escapeRteHtml(unwrapped)}</code>`,
+                unwrapped
+              );
+            }
+          } else {
+            applySelectionRangeInEditor(qlEditor, range);
+            dispatchSyntheticEditorPaste(qlEditor, '<code>&#8203;</code>', '\u200B');
+          }
+        }
+
+        setTimeout(() => {
+          const updatedRange = getLiveRangeInEditor(qlEditor);
+          if (updatedRange) rteLastRangeByEditor.set(qlEditor, updatedRange);
+          syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+        }, 25);
+        return;
+      }
+
+      // Fallback when Chatter save bridge is disabled: wrap/unwrap literal `backticks` inline
+      let range = capturedRange || getLiveRangeInEditor(qlEditor);
+      if (!range) {
+        range = document.createRange();
+        if (qlEditor.lastChild) {
+          range.selectNodeContents(qlEditor.lastChild);
+          range.collapse(false);
+        } else {
+          range.selectNodeContents(qlEditor);
+          range.collapse(false);
+        }
+      }
+
+      const activePre = findClosestInEditor(range.startContainer, 'pre', qlEditor);
+      if (activePre) {
+        // Convert code block lines into inline backtick paragraphs
+        const rawCode = (activePre.textContent || '')
+          .replace(/\u200B/g, '')
+          .replace(/\r\n|\r/g, '\n')
+          .replace(/\n$/, '');
+        const lines = rawCode.split('\n');
+        const paragraphsHtml = lines
+          .map((ln) => `<p>${ln ? escapeRteHtml('`' + ln + '`') : '<br>'}</p>`)
+          .join('');
+        const selectPreRange = document.createRange();
+        if (activePre.nextSibling) {
+          selectPreRange.setStart(activePre, 0);
+          selectPreRange.setEnd(activePre.nextSibling, 0);
+        } else {
+          selectPreRange.selectNode(activePre);
+        }
+        applySelectionRangeInEditor(qlEditor, selectPreRange);
+        dispatchSyntheticEditorPaste(
+          qlEditor,
+          paragraphsHtml,
+          lines.map((ln) => (ln ? '`' + ln + '`' : '')).join('\n')
+        );
+      } else if (!range.collapsed) {
+        const targetRange = range.cloneRange();
+        const fragText = extractMultilineTextFromFragment(targetRange.cloneContents());
+        if (fragText.includes('\n')) {
+          applySelectionRangeInEditor(qlEditor, targetRange);
+          const lines = fragText.split('\n');
+          const multiHtml = lines
+            .map((ln) => `<p>${ln ? escapeRteHtml('`' + ln + '`') : '<br>'}</p>`)
+            .join('');
+          dispatchSyntheticEditorPaste(
+            qlEditor,
+            multiHtml,
+            lines.map((ln) => (ln ? '`' + ln + '`' : '')).join('\n')
+          );
+        } else {
+          const singleText = targetRange.toString().replace(/\u200B/g, '') || fragText;
+          let nextPlain;
+          if (singleText.length >= 2 && singleText.startsWith('`') && singleText.endsWith('`')) {
+            // Unwrap selected `text`
+            nextPlain = singleText.slice(1, -1);
+          } else if (
+            targetRange.startContainer === targetRange.endContainer &&
+            targetRange.startContainer.nodeType === 3 &&
+            targetRange.startOffset > 0 &&
+            targetRange.startContainer.nodeValue[targetRange.startOffset - 1] === '`' &&
+            targetRange.startContainer.nodeValue[targetRange.endOffset] === '`'
+          ) {
+            // Selection is strictly inside surrounding `...` -> expand and unwrap
+            targetRange.setStart(targetRange.startContainer, targetRange.startOffset - 1);
+            targetRange.setEnd(targetRange.endContainer, targetRange.endOffset + 1);
+            nextPlain = singleText;
+          } else {
+            // Wrap selection in inline backticks
+            nextPlain = '`' + singleText + '`';
+          }
+          applySelectionRangeInEditor(qlEditor, targetRange);
+          insertInlineTextInEditor(qlEditor, nextPlain);
+        }
+      } else {
+        // Collapsed caret: check if inside an existing `...` backtick span
+        const span = findEnclosingBacktickSpan(range.startContainer, range.startOffset);
+        if (span) {
+          if (span.inner === '') {
+            // Empty `` -> remove both backticks
+            const delRange = document.createRange();
+            delRange.setStart(range.startContainer, span.start);
+            delRange.setEnd(range.startContainer, span.end);
+            applySelectionRangeInEditor(qlEditor, delRange);
+            insertInlineTextInEditor(qlEditor, '');
+          } else if (range.startOffset === span.end - 1) {
+            // Caret is right before closing ` (e.g. `sc-status|`) -> step outside closing `
+            const outRange = document.createRange();
+            outRange.setStart(range.startContainer, span.end);
+            outRange.collapse(true);
+            applySelectionRangeInEditor(qlEditor, outRange);
+            syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+            return;
+          } else {
+            // Caret in middle of `wo|rd` -> unwrap backticks
+            const spanRange = document.createRange();
+            spanRange.setStart(range.startContainer, span.start);
+            spanRange.setEnd(range.startContainer, span.end);
+            applySelectionRangeInEditor(qlEditor, spanRange);
+            insertInlineTextInEditor(qlEditor, span.inner);
+          }
+        } else {
+          // Insert `` and position caret between the two backticks
+          applySelectionRangeInEditor(qlEditor, range);
+          insertInlineTextInEditor(qlEditor, '``');
+          const moveCaretBetween = () => {
+            try {
+              const afterRange = getLiveRangeInEditor(qlEditor);
+              if (
+                afterRange &&
+                afterRange.collapsed &&
+                afterRange.startContainer.nodeType === 3 &&
+                afterRange.startOffset >= 2 &&
+                afterRange.startContainer.nodeValue.slice(afterRange.startOffset - 2, afterRange.startOffset) === '``'
+              ) {
+                afterRange.setStart(afterRange.startContainer, afterRange.startOffset - 1);
+                afterRange.collapse(true);
+                applySelectionRangeInEditor(qlEditor, afterRange);
+              }
+              syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+            } catch (_) {}
+          };
+          moveCaretBetween();
+          setTimeout(moveCaretBetween, 20);
+          return;
+        }
+      }
+
+      setTimeout(() => {
+        const updatedRange = getLiveRangeInEditor(qlEditor);
+        if (updatedRange) rteLastRangeByEditor.set(qlEditor, updatedRange);
+        syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+      }, 25);
+    }
+
+    function toggleRichTextCodeBlock(toolbar, rteContainer, qlEditor, capturedRange) {
+      if (!qlEditor) return;
+
+      // Path 1: Direct Quill API if exposed
+      const quill = findQuillInstance(rteContainer, qlEditor);
+      if (quill && typeof quill.format === 'function' && typeof quill.getFormat === 'function') {
+        try {
+          quill.focus();
+          const fmt = quill.getFormat() || {};
+          const nextState = !fmt['code-block'];
+          quill.format('code-block', nextState, 'user');
+          syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+          return;
+        } catch (_) {}
+      }
+
+      // Path 2: LWC encapsulated Quill -> ShadowRoot-aware Range + synthetic paste
+      let range = capturedRange || getLiveRangeInEditor(qlEditor);
+      if (!range) {
+        range = document.createRange();
+        if (qlEditor.lastChild) {
+          range.selectNodeContents(qlEditor.lastChild);
+          range.collapse(false);
+        } else {
+          range.selectNodeContents(qlEditor);
+          range.collapse(false);
+        }
+      }
+
+      const activePre = findClosestInEditor(range.startContainer, 'pre', qlEditor);
+      if (activePre) {
+        // Unwrap existing <pre class="ql-syntax"> block back into normal <p> paragraphs
+        const rawCode = (activePre.textContent || '')
+          .replace(/\u200B/g, '')
+          .replace(/\r\n|\r/g, '\n')
+          .replace(/\n$/, '');
+        const lines = rawCode.split('\n');
+        const paragraphsHtml = lines
+          .map((ln) => `<p>${escapeRteHtml(ln) || '<br>'}</p>`)
+          .join('');
+
+        const selectPreRange = document.createRange();
+        if (activePre.nextSibling) {
+          selectPreRange.setStart(activePre, 0);
+          selectPreRange.setEnd(activePre.nextSibling, 0);
+        } else {
+          selectPreRange.selectNode(activePre);
+        }
+        applySelectionRangeInEditor(qlEditor, selectPreRange);
+        dispatchSyntheticEditorPaste(qlEditor, paragraphsHtml, lines.join('\n'));
+      } else {
+        // Convert selection or current line into <pre class="ql-syntax" spellcheck="false">
+        let codeText = '';
+        const targetRange = range.cloneRange();
+
+        if (!targetRange.collapsed) {
+          const startBlock = findDirectEditorChild(targetRange.startContainer, qlEditor);
+          const endBlock = findDirectEditorChild(targetRange.endContainer, qlEditor);
+          if (startBlock && endBlock && startBlock !== endBlock) {
+            targetRange.setStart(startBlock, 0);
+            targetRange.setEnd(endBlock, endBlock.childNodes.length);
+          }
+          codeText = extractMultilineTextFromFragment(targetRange.cloneContents());
+        } else {
+          const curBlock = findDirectEditorChild(targetRange.startContainer, qlEditor);
+          const blockText = curBlock ? (curBlock.textContent || '').replace(/\u200B/g, '') : '';
+          if (curBlock && blockText.trim().length > 0) {
+            targetRange.selectNodeContents(curBlock);
+            codeText = blockText.replace(/\r\n|\r/g, '\n').replace(/\n$/, '');
+          }
+        }
+
+        applySelectionRangeInEditor(qlEditor, targetRange);
+        const escaped = codeText ? escapeRteHtml(codeText) : '&#8203;';
+        const pasteHtml = `<pre class="ql-syntax" spellcheck="false">${escaped}</pre>`;
+        dispatchSyntheticEditorPaste(qlEditor, pasteHtml, codeText || '\u200B');
+      }
+
+      setTimeout(() => {
+        const updatedRange = getLiveRangeInEditor(qlEditor);
+        if (updatedRange) rteLastRangeByEditor.set(qlEditor, updatedRange);
+        syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+      }, 25);
+    }
+
+    function createRteToolbarButton(attrName, label, iconSvg, onActivate, qlEditor) {
+      const li = document.createElement('li');
+      li.className = 'sfe-rte-code-item';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.tabIndex = -1;
+      btn.className = 'slds-button slds-button_icon-border-filled';
+      btn.setAttribute(attrName, '1');
+      btn.setAttribute('title', label);
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('aria-pressed', 'false');
+      btn.innerHTML = `${iconSvg}<span class="slds-assistive-text">${label}</span>`;
+
+      let mousedownRange = null;
+      btn.addEventListener('mousedown', (e) => {
+        mousedownRange = getLiveRangeInEditor(qlEditor);
+        e.preventDefault();
+        e.stopPropagation();
+      });
+
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const r = mousedownRange;
+        mousedownRange = null;
+        onActivate(r);
+      });
+
+      li.appendChild(btn);
+      return li;
+    }
+
+    function compactRteToolbarFontPickers(toolbar) {
+      if (!toolbar || !toolbar.querySelectorAll) return;
+      try {
+        const combos = Array.from(
+          toolbar.querySelectorAll('lightning-combobox, .slds-rich-text-editor__select')
+        );
+        // Deduplicate if a lightning-combobox itself carries .slds-rich-text-editor__select
+        const topCombos = combos.filter((el) => !combos.some((other) => other !== el && other.contains(el)));
+        for (let i = 0; i < topCombos.length; i++) {
+          const el = topCombos[i];
+          const comboHost =
+            (el.localName === 'lightning-combobox' ? el : el.querySelector?.('lightning-combobox')) || el;
+          const hint = `${el.getAttribute('label') || ''} ${el.getAttribute('aria-label') || ''} ${el.className || ''} ${comboHost.getAttribute?.('label') || ''} ${comboHost.getAttribute?.('aria-label') || ''} ${comboHost.className || ''}`.toLowerCase();
+          const isSize = hint.includes('size') || (i === 1 && topCombos.length >= 2 && !hint.includes('font'));
+          const isFont = !isSize && (hint.includes('font') || i === 0);
+          const attr = isSize ? 'data-sfe-rte-fontsize' : (isFont ? 'data-sfe-rte-fontfamily' : '');
+          if (attr) {
+            el.setAttribute(attr, '1');
+            if (comboHost !== el) comboHost.setAttribute(attr, '1');
+          }
+          // Also mark inner shadow combobox trigger button so internal min-width yields cleanly
+          const sr1 = comboHost.shadowRoot || comboHost._sfShadowRoot;
+          if (sr1) {
+            syncRteCodeToShadowRoot(sr1);
+            const baseCombo = sr1.querySelector?.('lightning-base-combobox');
+            const sr2 = baseCombo && (baseCombo.shadowRoot || baseCombo._sfShadowRoot);
+            if (sr2) {
+              syncRteCodeToShadowRoot(sr2);
+              const btn = sr2.querySelector?.('button.slds-combobox__input');
+              if (btn) btn.setAttribute('data-sfe-rte-compact-combo', '1');
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    function markJoinedPreviousButtonSquare(prevLi) {
+      if (!prevLi) return;
+      prevLi.setAttribute('data-sfe-rte-prev-last', '1');
+      try {
+        const stateful = prevLi.querySelector?.('lightning-button-icon-stateful, lightning-button-icon');
+        const sr = stateful && (stateful.shadowRoot || stateful._sfShadowRoot);
+        if (sr) {
+          syncRteCodeToShadowRoot(sr);
+          const innerBtn = sr.querySelector?.('button');
+          if (innerBtn) innerBtn.setAttribute('data-sfe-rte-joined-mid', '1');
+        }
+      } catch (_) {}
+    }
+
+    function enhanceRichTextEditorContainer(rteContainer) {
+      if (!rteContainer || !rteContainer.querySelector) return;
+      const toolbar = rteContainer.querySelector('.slds-rich-text-editor__toolbar, .ql-toolbar');
+      const qlEditor = rteContainer.querySelector('.ql-editor');
+      if (!toolbar || !qlEditor) return;
+      if (toolbar.querySelector('.sfe-rte-code-item, .sfe-rte-code-group')) return;
+
+      const hasNativeInlineCode = Boolean(
+        toolbar.querySelector(
+          '.ql-code:not([data-sfe-inline-code="1"]), button[title="Code" i]:not([data-sfe-inline-code="1"]), button[title="Inline Code" i]:not([data-sfe-inline-code="1"])'
+        )
+      );
+      const hasNativeCodeBlock = Boolean(
+        toolbar.querySelector(
+          '.ql-code-block, .ql-code_block, button[title="Code snippet" i], button[title="Code Block" i]:not([data-sfe-code-block="1"])'
+        )
+      );
+      if (hasNativeInlineCode && hasNativeCodeBlock) return;
+
+      compactRteToolbarFontPickers(toolbar);
+
+      const itemsToInsert = [];
+      if (!hasNativeInlineCode) {
+        itemsToInsert.push(
+          createRteToolbarButton(
+            'data-sfe-inline-code',
+            'Inline Code',
+            RTE_INLINE_CODE_ICON_SVG,
+            (r) => toggleRichTextInlineCode(toolbar, rteContainer, qlEditor, r),
+            qlEditor
+          )
+        );
+      }
+
+      if (!hasNativeCodeBlock) {
+        itemsToInsert.push(
+          createRteToolbarButton(
+            'data-sfe-code-block',
+            'Code Block',
+            RTE_CODE_BLOCK_ICON_SVG,
+            (r) => toggleRichTextCodeBlock(toolbar, rteContainer, qlEditor, r),
+            qlEditor
+          )
+        );
+      }
+
+      // Append directly into the existing "Format text" ([ B | I | U | S ]) button group
+      const formatTextGroup =
+        toolbar.querySelector('ul.slds-button-group-list[aria-label="Format text" i]') ||
+        toolbar.querySelector('li.ql-strike, li.ql-underline, [title="Strikethrough" i], [title="Bold" i]')?.closest('ul.slds-button-group-list');
+
+      if (formatTextGroup) {
+        const prevLastLi = formatTextGroup.lastElementChild;
+        if (prevLastLi) {
+          markJoinedPreviousButtonSquare(prevLastLi);
+        }
+        for (const li of itemsToInsert) {
+          formatTextGroup.appendChild(li);
+        }
+      } else {
+        const ul = document.createElement('ul');
+        ul.className = 'slds-button-group-list sfe-rte-code-group';
+        ul.setAttribute('role', 'presentation');
+        ul.setAttribute('aria-label', 'Format code');
+        for (const li of itemsToInsert) {
+          ul.appendChild(li);
+        }
+        const groups = toolbar.querySelectorAll('ul.slds-button-group-list');
+        if (groups.length > 0) {
+          const anchorGroup = groups.length >= 2 ? groups[1] : groups[groups.length - 1];
+          anchorGroup.insertAdjacentElement('afterend', ul);
+        } else {
+          toolbar.appendChild(ul);
+        }
+      }
+
+      if (!rteBoundEditors.has(qlEditor)) {
+        rteBoundEditors.add(qlEditor);
+        const updateSelectionAndBtns = () => {
+          const liveRange = getLiveRangeInEditor(qlEditor);
+          if (liveRange) {
+            rteLastRangeByEditor.set(qlEditor, liveRange);
+          }
+          syncCodeButtonsState(toolbar, rteContainer, qlEditor);
+        };
+        const tryAutoConvertTypedBackticks = () => {
+          if (rteIsDispatchingSyntheticPaste || !useEditorInlineCodeBlots()) return;
+          try {
+            const live = getLiveRangeInEditor(qlEditor);
+            if (!live || !live.collapsed || live.startContainer.nodeType !== 3) return;
+            if (
+              findClosestInEditor(live.startContainer, 'pre', qlEditor) ||
+              findClosestInEditor(live.startContainer, 'code', qlEditor)
+            ) {
+              return;
+            }
+            const textBefore = (live.startContainer.nodeValue || '').slice(0, live.startOffset);
+            if (!textBefore.endsWith('`')) return;
+            const m = textBefore.match(/`([^`\r\n]{1,200})`$/);
+            if (!m || !m[1] || !m[1].trim()) return;
+            const startOff = live.startOffset - m[0].length;
+            const replaceRange = document.createRange();
+            replaceRange.setStart(live.startContainer, startOff);
+            replaceRange.setEnd(live.startContainer, live.startOffset);
+            applySelectionRangeInEditor(qlEditor, replaceRange);
+            dispatchSyntheticEditorPaste(
+              qlEditor,
+              `<code>${escapeRteHtml(m[1])}</code><span>&#8203;</span>`,
+              `${m[1]}\u200B`
+            );
+          } catch (_) {}
+        };
+
+        qlEditor.addEventListener('keyup', updateSelectionAndBtns);
+        qlEditor.addEventListener('mouseup', updateSelectionAndBtns);
+        qlEditor.addEventListener('focus', updateSelectionAndBtns);
+        qlEditor.addEventListener('input', () => {
+          tryAutoConvertTypedBackticks();
+          updateSelectionAndBtns();
+        });
+        qlEditor.addEventListener(
+          'paste',
+          (e) => {
+            if (rteIsDispatchingSyntheticPaste || !e.clipboardData) return;
+            const { enabled, cfg } = getRteCodeSettings();
+            if (!enabled || !cfg.inlineBacktickPills) return;
+            try {
+              const rawHtml = e.clipboardData.getData('text/html');
+              const rawPlain = e.clipboardData.getData('text/plain') || '';
+              if (useEditorInlineCodeBlots()) {
+                // Convert `backtick` spans in pasted HTML/plain text into real inline <code> pills inside Quill
+                if (rawHtml && rawHtml.includes('`')) {
+                  const rewritten = convertBackticksToInlineCode(rawHtml);
+                  if (rewritten !== rawHtml) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    dispatchSyntheticEditorPaste(qlEditor, rewritten, rawPlain);
+                  }
+                } else if (!rawHtml && rawPlain && rawPlain.includes('`')) {
+                  const escapedPlain = escapeRteHtml(rawPlain);
+                  const converted = convertBackticksToInlineCode(escapedPlain);
+                  if (converted !== escapedPlain) {
+                    const htmlWrapped = converted
+                      .replace(/\r\n|\r/g, '\n')
+                      .split('\n')
+                      .map((ln) => `<p>${ln || '<br>'}</p>`)
+                      .join('');
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    dispatchSyntheticEditorPaste(qlEditor, htmlWrapped, rawPlain);
+                  }
+                }
+              } else if (rawHtml && /<code\b/i.test(rawHtml)) {
+                // Save bridge is OFF -> convert pasted inline <code> into literal `backticks`
+                const rewritten = convertInlineCodeToBackticks(rawHtml);
+                if (rewritten !== rawHtml) {
+                  e.preventDefault();
+                  e.stopImmediatePropagation();
+                  dispatchSyntheticEditorPaste(qlEditor, rewritten, rawPlain);
+                }
+              }
+            } catch (_) {}
+          },
+          true
+        );
+      }
+    }
+
+    const RTE_BACKTICK_PILL_RE = /`([^`\r\n]{1,200})`/g;
+    const RTE_PILL_CONTAINER_SELECTOR =
+      '.forceChatterMessageSegments .feedBodyInner, .cuf-feedBodyText, .slds-post__content, .forceOutputRichText, .uiOutputRichText, .outputRichText, .slds-rich-text-editor__output, [part="formatted-rich-text"]';
+    const RTE_PILL_SKIP_TAGS = new Set([
+      'CODE',
+      'PRE',
+      'SCRIPT',
+      'STYLE',
+      'TEXTAREA',
+      'INPUT',
+      'NOSCRIPT',
+      'SVG'
+    ]);
+
+    function renderBacktickPillsInContainer(container) {
+      if (!container || !container.isConnected) return;
+      if (container.isContentEditable || container.closest?.('[contenteditable="true"], .ql-editor')) return;
+      const fullTxt = container.textContent || '';
+      const firstBt = fullTxt.indexOf('`');
+      if (firstBt === -1 || fullTxt.indexOf('`', firstBt + 1) === -1) return;
+
+      const textNodes = [];
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const val = node.nodeValue;
+          if (!val) return NodeFilter.FILTER_REJECT;
+          const i1 = val.indexOf('`');
+          if (i1 === -1 || val.indexOf('`', i1 + 1) === -1) return NodeFilter.FILTER_REJECT;
+          let p = node.parentElement;
+          while (p && p !== container) {
+            if (
+              RTE_PILL_SKIP_TAGS.has(p.tagName) ||
+              p.isContentEditable ||
+              p.classList?.contains('sfe-inline-code-pill') ||
+              p.classList?.contains('forceChatterCodeSnippet')
+            ) {
+              return NodeFilter.FILTER_REJECT;
+            }
+            p = p.parentElement;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      let n;
+      while ((n = walker.nextNode())) {
+        textNodes.push(n);
+      }
+
+      for (const textNode of textNodes) {
+        const val = textNode.nodeValue || '';
+        RTE_BACKTICK_PILL_RE.lastIndex = 0;
+        let match;
+        let lastIdx = 0;
+        let frag = null;
+        while ((match = RTE_BACKTICK_PILL_RE.exec(val)) !== null) {
+          const inner = match[1];
+          if (!inner || !inner.trim()) continue;
+          if (!frag) frag = document.createDocumentFragment();
+          if (match.index > lastIdx) {
+            frag.appendChild(document.createTextNode(val.slice(lastIdx, match.index)));
+          }
+          const pill = document.createElement('code');
+          pill.className = 'sfe-inline-code-pill';
+          pill.setAttribute('data-sfe-raw', match[0]);
+          pill.textContent = inner;
+          frag.appendChild(pill);
+          lastIdx = match.index + match[0].length;
+        }
+        if (frag && textNode.parentNode) {
+          if (lastIdx < val.length) {
+            frag.appendChild(document.createTextNode(val.slice(lastIdx)));
+          }
+          textNode.parentNode.replaceChild(frag, textNode);
+        }
+      }
+    }
+
+    function scanRootForRichTextEditors(root) {
+      if (!root || !root.querySelectorAll) return;
+      const { enabled, cfg } = getRteCodeSettings();
+      if (!enabled) return;
+      if (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot) {
+        rteKnownRoots.add(root);
+        if (isNativeShadowRoot(root)) {
+          syncRteCodeToShadowRoot(root);
+        }
+      }
+      try {
+        if (cfg.toolbarButtons) {
+          const editors = root.querySelectorAll('.slds-rich-text-editor');
+          for (const ed of editors) {
+            enhanceRichTextEditorContainer(ed);
+          }
+        } else {
+          cleanupRteToolbarArtifacts(root);
+        }
+        if (cfg.inlineBacktickPills) {
+          const readContainers = root.querySelectorAll(RTE_PILL_CONTAINER_SELECTOR);
+          for (const c of readContainers) {
+            if (isInactiveModWorkspace(c)) continue;
+            renderBacktickPillsInContainer(c);
+          }
+        } else {
+          cleanupRtePillArtifacts(root);
+        }
+      } catch (_) {}
+    }
+
+    function forEachActiveRichTextRoot(visitor) {
+      const visited = new WeakSet();
+      const visit = (r) => {
+        if (!r || visited.has(r)) return;
+        visited.add(r);
+        visitor(r);
+      };
+
+      visit(document);
+
+      for (const sr of rteKnownRoots) {
+        if (!sr || sr.host?.isConnected === false) {
+          rteKnownRoots.delete(sr);
+          continue;
+        }
+        visit(sr);
+      }
+
+      for (const sr of trackedShadowRoots) {
+        if (!sr || sr.host?.isConnected === false) continue;
+        const hostTag = sr.host?.localName || '';
+        if (hostTag.includes('rich-text') || hostTag.includes('quill') || hostTag.includes('publisher')) {
+          visit(sr);
+        }
+      }
+
+      // Walk active DOM once to catch LWC Synthetic Shadow lightning-input-rich-text instances
+      if (document.body) {
+        const stack = [document.body];
+        while (stack.length > 0) {
+          let el = stack.pop();
+          while (el) {
+            const next = el.nextElementSibling;
+            const tag = el.tagName;
+            if (tag && !MOD_WALK_SKIP_TAGS.has(tag) && !isInactiveModWorkspace(el)) {
+              const local = el.localName || '';
+              if (local === 'lightning-input-rich-text') {
+                patchLightningInputRichTextPrototype(el);
+              }
+              if (local.includes('-')) {
+                const sr = el.shadowRoot || el._sfShadowRoot;
+                if (sr && !visited.has(sr)) {
+                  const isRichHost =
+                    local === 'lightning-input-rich-text' ||
+                    local === 'lightning-quill' ||
+                    local === 'lightning-formatted-rich-text' ||
+                    !MOD_LEAF_SHADOW_HOST_RE.test(local);
+                  if (isRichHost) {
+                    visit(sr);
+                    if (sr.firstElementChild) stack.push(sr.firstElementChild);
+                  }
+                }
+              }
+              if (el.firstElementChild) {
+                stack.push(el.firstElementChild);
+              }
+            }
+            el = next;
+          }
+        }
+      }
+    }
+
+    function refreshRichTextCodeBlocksUI() {
+      if (!document.body || document.hidden) return;
+      if (!isRichTextCodeBlocksEnabled()) {
+        teardownRichTextCodeBlocksUI();
+        return;
+      }
+      ensureRteCodeLightDomStyles();
+      forEachActiveRichTextRoot((root) => {
+        scanRootForRichTextEditors(root);
+      });
+    }
+
+    function scheduleRichTextCodeBlocksScan(delayMs = 60) {
+      if (rteScanTimer) return;
+      rteScanTimer = setTimeout(() => {
+        rteScanTimer = null;
+        refreshRichTextCodeBlocksUI();
+      }, delayMs);
+    }
+
+    function cleanupRtePillArtifacts(root) {
+      if (!root || !root.querySelectorAll) return;
+      try {
+        root.querySelectorAll('code.sfe-inline-code-pill').forEach((pill) => {
+          const raw = pill.getAttribute('data-sfe-raw') || ('`' + (pill.textContent || '') + '`');
+          if (pill.parentNode) {
+            pill.parentNode.replaceChild(document.createTextNode(raw), pill);
+          }
+        });
+      } catch (_) {}
+    }
+
+    function cleanupRteToolbarArtifacts(root) {
+      if (!root || !root.querySelectorAll) return;
+      try {
+        root.querySelectorAll('.sfe-rte-code-item, .sfe-rte-code-group').forEach((el) => el.remove());
+        root.querySelectorAll('[data-sfe-rte-prev-last]').forEach((el) => el.removeAttribute('data-sfe-rte-prev-last'));
+        root.querySelectorAll('[data-sfe-rte-joined-mid]').forEach((el) => el.removeAttribute('data-sfe-rte-joined-mid'));
+        root.querySelectorAll('[data-sfe-rte-fontfamily]').forEach((el) => el.removeAttribute('data-sfe-rte-fontfamily'));
+        root.querySelectorAll('[data-sfe-rte-fontsize]').forEach((el) => el.removeAttribute('data-sfe-rte-fontsize'));
+        root.querySelectorAll('[data-sfe-rte-compact-combo]').forEach((el) => el.removeAttribute('data-sfe-rte-compact-combo'));
+      } catch (_) {}
+    }
+
+    function cleanupRteRootArtifacts(root) {
+      cleanupRtePillArtifacts(root);
+      cleanupRteToolbarArtifacts(root);
+    }
+
+    function teardownRichTextCodeBlocksUI() {
+      const st = document.getElementById('sfe-rte-code-styles');
+      if (st) st.remove();
+      syncRteCodeToAllShadowRoots({ modules: { richTextCodeBlocks: false } });
+      cleanupRteRootArtifacts(document);
+      for (const sr of trackedShadowRoots) {
+        cleanupRteRootArtifacts(sr);
+      }
+      for (const sr of rteKnownRoots) {
+        cleanupRteRootArtifacts(sr);
+      }
+    }
+
+    function onRichTextShadowAttached(hostEl, shadowRoot) {
+      if (!hostEl || !shadowRoot) return;
+      const local = hostEl.localName || '';
+      if (local === 'lightning-input-rich-text') {
+        patchLightningInputRichTextPrototype(hostEl);
+      }
+      if (local.includes('rich-text') || local.includes('quill')) {
+        rteKnownRoots.add(shadowRoot);
+        if (isRichTextCodeBlocksEnabled()) {
+          scheduleRichTextCodeBlocksScan(30);
+        }
+      }
+    }
+
+    function applyRichTextCodeBlocksSettings(s) {
+      const enabled = Boolean(s && s.modules && s.modules.richTextCodeBlocks === true);
+      syncRteCodeToAllShadowRoots(s);
+      if (!enabled) {
+        teardownRichTextCodeBlocksUI();
+      } else {
+        scheduleRichTextCodeBlocksScan(40);
+      }
+    }
+
+    document.addEventListener(
+      'focusin',
+      (e) => {
+        if (!isRichTextCodeBlocksEnabled()) return;
+        try {
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+          for (const node of path) {
+            if (!node) continue;
+            if (node.nodeType === 1) {
+              const local = node.localName || '';
+              if (local === 'lightning-input-rich-text') {
+                patchLightningInputRichTextPrototype(node);
+                const sr = node.shadowRoot || node._sfShadowRoot;
+                if (sr) scanRootForRichTextEditors(sr);
+              } else if (node.classList && node.classList.contains('slds-rich-text-editor')) {
+                enhanceRichTextEditorContainer(node);
+              }
+            } else if (typeof ShadowRoot !== 'undefined' && node instanceof ShadowRoot) {
+              if (node.querySelector && node.querySelector('.slds-rich-text-editor')) {
+                scanRootForRichTextEditors(node);
+              }
+            }
+          }
+        } catch (_) {}
+      },
+      true
+    );
+
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!isRichTextCodeBlocksEnabled()) return;
+        const target = e.target;
+        if (!target || !target.closest) return;
+        if (
+          target.closest(
+            '.test-id__inline-edit-trigger, button[name="Edit"], .slds-tabs_default__item, .slds-tabs_scoped__item'
+          )
+        ) {
+          scheduleRichTextCodeBlocksScan(120);
+        }
+      },
+      true
+    );
+
+    setInterval(() => {
+      if (!document.hidden && isRichTextCodeBlocksEnabled()) {
+        refreshRichTextCodeBlocksUI();
+      }
+    }, 2200);
+    setTimeout(() => {
+      if (isRichTextCodeBlocksEnabled()) {
+        syncRteCodeToAllShadowRoots(cachedSettings || getEnhancerSettings());
+        refreshRichTextCodeBlocksUI();
+      }
+    }, 550);
+
+  console.log('[Salesforce Enhancer v1.8.0] Ready: Modular shortcuts, Quick Views, Rich Text Code Blocks, Knowledge Quick Attach, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
 })();
