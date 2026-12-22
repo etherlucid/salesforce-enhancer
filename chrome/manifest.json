@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Salesforce Enhancer",
-  "version": "1.8.0",
-  "version_name": "1.8.0",
+  "version": "1.8.1",
+  "version_name": "1.8.1",
   "description": "Salesforce Lightning tools: Console subtabs, Link Interceptor, Quick Views, Turbo Mode, custom .sfe.json plugins, and themes.",
   "options_ui": {
     "page": "uploader.html",

@@ -2332,7 +2332,7 @@
 
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.8.0',
+        version: '1.8.1',
         modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, richTextCodeBlocks: false, knowledgeQuickAttach: true, turboMode: false, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
         turbo: turboCfg,
@@ -2346,7 +2346,7 @@
     }
 
     return {
-      version: '1.8.0',
+      version: '1.8.1',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,

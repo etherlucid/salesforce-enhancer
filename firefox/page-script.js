@@ -2451,7 +2451,7 @@
   }
 
   const DEFAULT_SETTINGS = {
-    version: '1.8.0',
+    version: '1.8.1',
     modules: {
       subtabs: true,
       quickViews: true,
@@ -2508,7 +2508,7 @@
         };
 
     const res = {
-      version: '1.8.0',
+      version: '1.8.1',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
@@ -17945,6 +17945,7 @@
       const allCasesMap = new Map();
       const focusedCaseIds = new Set();
       let activeWorkspaceCases = [];
+      let activeScreenCase = null;
 
       const registerCase = (cid, title, isFocusedWs) => {
         if (!cid || !/^500/i.test(cid)) return null;
@@ -17970,16 +17971,18 @@
                 const wsFocused = Boolean(wsTab.focused || subtabs.some((st) => st && st.focused));
                 const wsCasesMap = new Map();
 
-                const collectCase = (t) => {
+                const collectCase = (t, isActiveLeaf) => {
                   if (!t) return;
                   const cid = (t.recordId && /^500/i.test(t.recordId) ? t.recordId : null) || extractCaseIdFromUrl(t.url);
                   if (cid) {
                     const cObj = registerCase(cid, t.title || t.customTitle || '', wsFocused);
                     if (cObj && !wsCasesMap.has(cid)) wsCasesMap.set(cid, cObj);
+                    if (cObj && isActiveLeaf) activeScreenCase = cObj;
                   }
                 };
-                collectCase(wsTab);
-                subtabs.forEach(collectCase);
+                const focusedSub = subtabs.find((st) => st && st.focused) || null;
+                collectCase(wsTab, Boolean(wsFocused && !focusedSub));
+                subtabs.forEach((st) => collectCase(st, st === focusedSub));
 
                 const wsCases = Array.from(wsCasesMap.values());
                 if (wsFocused) activeWorkspaceCases = wsCases;
@@ -18006,9 +18009,12 @@
       // DOM fallback for any Case tabs not yet reflected in Workspace API
       const urlCaseId = extractCaseIdFromUrl(location.pathname);
       if (urlCaseId) {
-        const cObj = registerCase(urlCaseId, '', true);
-        if (cObj && !activeWorkspaceCases.some((c) => c.caseId === urlCaseId)) {
-          activeWorkspaceCases = [cObj, ...activeWorkspaceCases];
+        const cObj = registerCase(urlCaseId, document.title || '', true);
+        if (cObj) {
+          activeScreenCase = cObj;
+          if (!activeWorkspaceCases.some((c) => c.caseId === urlCaseId)) {
+            activeWorkspaceCases = [cObj, ...activeWorkspaceCases];
+          }
         }
       }
       try {
@@ -18027,11 +18033,28 @@
       } catch (_) {}
 
       const allOpenCases = [
-        ...Array.from(allCasesMap.values()).filter((c) => focusedCaseIds.has(c.caseId)),
-        ...Array.from(allCasesMap.values()).filter((c) => !focusedCaseIds.has(c.caseId))
+        ...(activeScreenCase ? [activeScreenCase] : []),
+        ...Array.from(allCasesMap.values()).filter(
+          (c) => (!activeScreenCase || c.caseId !== activeScreenCase.caseId) && focusedCaseIds.has(c.caseId)
+        ),
+        ...Array.from(allCasesMap.values()).filter(
+          (c) => (!activeScreenCase || c.caseId !== activeScreenCase.caseId) && !focusedCaseIds.has(c.caseId)
+        )
       ];
 
-      return { kbByTabId, allOpenCases, activeWorkspaceCases };
+      return { kbByTabId, allOpenCases, activeWorkspaceCases, activeScreenCase };
+    }
+
+    function resolveDirectCaseForKbTab(workspaceCases, allOpenCases, activeScreenCase) {
+      if (workspaceCases.length === 1) return workspaceCases[0];
+      if (
+        activeScreenCase &&
+        (workspaceCases.length === 0 || workspaceCases.some((c) => c.caseId === activeScreenCase.caseId))
+      ) {
+        return activeScreenCase;
+      }
+      if (workspaceCases.length === 0 && allOpenCases.length === 1) return allOpenCases[0];
+      return null;
     }
 
     function findTabIconActionAnchor(li) {
@@ -18073,7 +18096,8 @@
 
       kbTabEnhanceInFlight = true;
       try {
-        const { kbByTabId, allOpenCases, activeWorkspaceCases } = await buildKbConsoleWorkspaceSnapshot();
+        const { kbByTabId, allOpenCases, activeWorkspaceCases, activeScreenCase } =
+          await buildKbConsoleWorkspaceSnapshot();
         if (!isKnowledgeQuickAttachEnabled()) return;
 
         // Prime attached-articles cache for open Cases (internally throttled per Case)
@@ -18112,10 +18136,11 @@
             if (kavId && /^ka1/i.test(kavId) && (!kbMetaById.get(kavId) || !kbMetaById.get(kavId).knowledgeArticleId)) {
               hydrateKbArticleMeta(kavId).then(() => scheduleKbTabBarRefresh(40)).catch(() => {});
             }
-            const directCase =
-              workspaceCases.length === 1
-                ? workspaceCases[0]
-                : (workspaceCases.length === 0 && allOpenCases.length === 1 ? allOpenCases[0] : null);
+            const directCase = resolveDirectCaseForKbTab(
+              workspaceCases,
+              allOpenCases,
+              activeScreenCase
+            );
 
             const orderedCases = workspaceCases.length
               ? [...workspaceCases, ...allOpenCases.filter((c) => !workspaceCases.some((wc) => wc.caseId === c.caseId))]
@@ -18195,23 +18220,37 @@
                 return;
               }
 
-              if (!directCase) {
+              // Re-check live currently viewed Case at click time in case the user just switched tabs
+              const liveUrlCaseId = extractCaseIdFromUrl(location.pathname);
+              let targetCase = directCase;
+              if (
+                liveUrlCaseId &&
+                (workspaceCases.length !== 1 || workspaceCases[0].caseId === liveUrlCaseId)
+              ) {
+                targetCase =
+                  allOpenCases.find((c) => c.caseId === liveUrlCaseId) || {
+                    caseId: liveUrlCaseId,
+                    label: formatConsoleCaseLabel(document.title || '', liveUrlCaseId)
+                  };
+              }
+
+              if (!targetCase) {
                 await openPickerForTab();
                 return;
               }
 
-              if (isKbAttachedToCase(directCase.caseId, kavId)) {
+              if (isKbAttachedToCase(targetCase.caseId, kavId)) {
                 if (allOpenCases.length > 1) {
                   await openPickerForTab();
                 } else {
-                  showToast(`Already attached to Case ${directCase.label}`);
+                  showToast(`Already attached to Case ${targetCase.label}`);
                 }
                 return;
               }
 
               btn.disabled = true;
               try {
-                await attachArticleToCase(directCase.caseId, kavId);
+                await attachArticleToCase(targetCase.caseId, kavId);
                 wrap.dataset.sfeStamp = '';
                 scheduleKbTabBarRefresh(30);
               } catch (err) {
@@ -18248,7 +18287,12 @@
         if (kbMutatingTabBarDom || !isKnowledgeQuickAttachEnabled()) return;
         scheduleKbTabBarRefresh(110);
       });
-      kbTabBarObserver.observe(nav, { childList: true, subtree: true });
+      kbTabBarObserver.observe(nav, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'aria-selected']
+      });
     }
 
     function teardownKnowledgeQuickAttachUI() {
@@ -19980,7 +20024,6 @@
       }
     }
 
-    const RTE_BACKTICK_PILL_RE = /`([^`\r\n]{1,200})`/g;
     const RTE_PILL_CONTAINER_SELECTOR =
       '.forceChatterMessageSegments .feedBodyInner, .cuf-feedBodyText, .slds-post__content, .forceOutputRichText, .uiOutputRichText, .outputRichText, .slds-rich-text-editor__output, [part="formatted-rich-text"]';
     const RTE_PILL_SKIP_TAGS = new Set([
@@ -19993,6 +20036,28 @@
       'NOSCRIPT',
       'SVG'
     ]);
+    const RTE_PILL_BLOCK_TAGS = new Set([
+      'P',
+      'DIV',
+      'LI',
+      'UL',
+      'OL',
+      'TR',
+      'TD',
+      'TH',
+      'TABLE',
+      'BLOCKQUOTE',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'SECTION',
+      'ARTICLE',
+      'HR',
+      'BR'
+    ]);
 
     function renderBacktickPillsInContainer(container) {
       if (!container || !container.isConnected) return;
@@ -20001,58 +20066,88 @@
       const firstBt = fullTxt.indexOf('`');
       if (firstBt === -1 || fullTxt.indexOf('`', firstBt + 1) === -1) return;
 
-      const textNodes = [];
-      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
-        acceptNode(node) {
-          const val = node.nodeValue;
-          if (!val) return NodeFilter.FILTER_REJECT;
-          const i1 = val.indexOf('`');
-          if (i1 === -1 || val.indexOf('`', i1 + 1) === -1) return NodeFilter.FILTER_REJECT;
-          let p = node.parentElement;
-          while (p && p !== container) {
-            if (
-              RTE_PILL_SKIP_TAGS.has(p.tagName) ||
-              p.isContentEditable ||
-              p.classList?.contains('sfe-inline-code-pill') ||
-              p.classList?.contains('forceChatterCodeSnippet')
-            ) {
-              return NodeFilter.FILTER_REJECT;
-            }
-            p = p.parentElement;
-          }
-          return NodeFilter.FILTER_ACCEPT;
-        }
-      });
-      let n;
-      while ((n = walker.nextNode())) {
-        textNodes.push(n);
-      }
+      // Collect backtick positions grouped by inline runs (splitting at block boundaries and newlines)
+      // so Salesforce Chatter auto-linked <a class="cuf-url"> domains inside `...` never break pairing!
+      const runs = [];
+      let currentRun = { ticks: [], charLen: 0 };
 
-      for (const textNode of textNodes) {
-        const val = textNode.nodeValue || '';
-        RTE_BACKTICK_PILL_RE.lastIndex = 0;
-        let match;
-        let lastIdx = 0;
-        let frag = null;
-        while ((match = RTE_BACKTICK_PILL_RE.exec(val)) !== null) {
-          const inner = match[1];
-          if (!inner || !inner.trim()) continue;
-          if (!frag) frag = document.createDocumentFragment();
-          if (match.index > lastIdx) {
-            frag.appendChild(document.createTextNode(val.slice(lastIdx, match.index)));
-          }
-          const pill = document.createElement('code');
-          pill.className = 'sfe-inline-code-pill';
-          pill.setAttribute('data-sfe-raw', match[0]);
-          pill.textContent = inner;
-          frag.appendChild(pill);
-          lastIdx = match.index + match[0].length;
+      const flushRun = () => {
+        if (currentRun.ticks.length >= 2) {
+          runs.push(currentRun);
         }
-        if (frag && textNode.parentNode) {
-          if (lastIdx < val.length) {
-            frag.appendChild(document.createTextNode(val.slice(lastIdx)));
+        currentRun = { ticks: [], charLen: 0 };
+      };
+
+      const walk = (node) => {
+        if (!node) return;
+        if (node.nodeType === 3) {
+          const val = node.nodeValue || '';
+          for (let i = 0; i < val.length; i++) {
+            const ch = val[i];
+            if (ch === '\n' || ch === '\r') {
+              flushRun();
+            } else {
+              if (ch === '`') {
+                currentRun.ticks.push({ node, offset: i, globalOffset: currentRun.charLen });
+              }
+              currentRun.charLen++;
+            }
           }
-          textNode.parentNode.replaceChild(frag, textNode);
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        const tag = node.tagName;
+        if (
+          RTE_PILL_SKIP_TAGS.has(tag) ||
+          node.isContentEditable ||
+          node.classList?.contains('sfe-inline-code-pill') ||
+          node.classList?.contains('forceChatterCodeSnippet')
+        ) {
+          return;
+        }
+        const isBlock = node !== container && RTE_PILL_BLOCK_TAGS.has(tag);
+        if (isBlock) flushRun();
+        for (let child = node.firstChild; child; child = child.nextSibling) {
+          walk(child);
+        }
+        if (isBlock) flushRun();
+      };
+
+      walk(container);
+      flushRun();
+
+      for (const run of runs) {
+        const pairs = [];
+        let i = 0;
+        while (i + 1 < run.ticks.length) {
+          const open = run.ticks[i];
+          const close = run.ticks[i + 1];
+          const innerLen = close.globalOffset - open.globalOffset - 1;
+          if (innerLen >= 1 && innerLen <= 200) {
+            pairs.push([open, close]);
+            i += 2;
+          } else {
+            i += 1;
+          }
+        }
+        // Apply right-to-left so earlier text-node offsets stay valid
+        for (let p = pairs.length - 1; p >= 0; p--) {
+          const [open, close] = pairs[p];
+          if (!open.node.isConnected || !close.node.isConnected) continue;
+          try {
+            const range = document.createRange();
+            range.setStart(open.node, open.offset);
+            range.setEnd(close.node, close.offset + 1);
+            const raw = range.toString();
+            const inner = raw.slice(1, -1);
+            if (!inner || !inner.trim() || /[\r\n]/.test(inner)) continue;
+            const pill = document.createElement('code');
+            pill.className = 'sfe-inline-code-pill';
+            pill.setAttribute('data-sfe-raw', raw);
+            pill.textContent = inner;
+            range.deleteContents();
+            range.insertNode(pill);
+          } catch (_) {}
         }
       }
     }
@@ -20294,5 +20389,5 @@
       }
     }, 550);
 
-  console.log('[Salesforce Enhancer v1.8.0] Ready: Modular shortcuts, Quick Views, Rich Text Code Blocks, Knowledge Quick Attach, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
+  console.log('[Salesforce Enhancer v1.8.1] Ready: Modular shortcuts, Quick Views, Rich Text Code Blocks, Knowledge Quick Attach, Turbo Mode, composable .sfe.json plugins, unified themes & loading animations.');
 })();
