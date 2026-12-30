@@ -2332,7 +2332,7 @@
 
     if (!raw || typeof raw !== 'object') {
       return {
-        version: '1.8.1',
+        version: '1.8.2',
         modules: { subtabs: true, quickViews: true, linkInterceptor: true, clipboardFix: true, richTextCodeBlocks: false, knowledgeQuickAttach: true, turboMode: false, inspectorMods: false, theming: false, loadingAnimation: false },
         subtabs: { hideAppName: false, keybinds: Object.assign({}, DEFAULT_KEYBINDS) },
         turbo: turboCfg,
@@ -2346,7 +2346,7 @@
     }
 
     return {
-      version: '1.8.1',
+      version: '1.8.2',
       modules: {
         subtabs: raw.modules ? raw.modules.subtabs !== false : true,
         quickViews: raw.modules ? raw.modules.quickViews !== false : true,
@@ -2542,6 +2542,817 @@
     }
   }
 
+  let latestClipboardFixEnabled = true;
+
+  function isClipboardFixEnabledInContent() {
+    try {
+      const ds = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.sfAppearance;
+      if (ds) {
+        const parsed = JSON.parse(ds);
+        if (parsed && parsed.modules && parsed.modules.clipboardFix !== undefined) {
+          return parsed.modules.clipboardFix !== false;
+        }
+      }
+      const pageStorage = window.wrappedJSObject?.localStorage || window.localStorage;
+      const raw =
+        (pageStorage && pageStorage.getItem('sf_enhancer_settings')) ||
+        (pageStorage && pageStorage.getItem('sf_appearance_settings'));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.modules && parsed.modules.clipboardFix !== undefined) {
+          return parsed.modules.clipboardFix !== false;
+        }
+      }
+    } catch (_) {}
+    return latestClipboardFixEnabled;
+  }
+
+  /**
+   * Authoritative Shadow DOM / @lwc/synthetic-shadow Clipboard Fix running in the Content Script
+   * (Gecko Xray Vision in Firefox & Isolated World in Chrome).
+   *
+   * Running here instead of MAIN world is essential in Firefox MV2, where dynamically injected
+   * <script src="moz-extension://.../page-script.js"> executes AFTER Salesforce's @lwc/synthetic-shadow
+   * has already monkey-patched Node.prototype.childNodes, parentNode, textContent, innerText, and
+   * Event.prototype.composedPath to hide internal LWC field/slot nodes from MAIN-world scripts.
+   */
+  function initContentShadowSlotCopyFix() {
+    if (window.__sfEnhancerContentSlotCopyFixInstalled) return;
+    window.__sfEnhancerContentSlotCopyFixInstalled = true;
+
+    const markContentCopyFixActive = () => {
+      try {
+        if (document.documentElement) {
+          document.documentElement.dataset.sfeContentCopyFix = 'true';
+        }
+      } catch (_) {}
+    };
+    markContentCopyFixActive();
+
+    let lastDblClickSlot = null;
+    let lastDblClickEmail = '';
+    let lastDblClickAt = 0;
+    let lastPointerPath = [];
+    let lastPointerFieldEl = null;
+    let lastPointerAt = 0;
+    let pointerDownX = 0;
+    let pointerDownY = 0;
+    let pointerDownFieldEl = null;
+
+    const SINGLE_EMAIL_RE = /^[^\s@<>()[\]\\,;:@"]+@[^\s@<>()[\]\\,;:@"]+\.[A-Z]{2,}$/i;
+
+    const BLOCK_TAGS = new Set([
+      'P', 'DIV', 'LI', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+      'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER',
+      'RECORDS-RECORD-LAYOUT-ROW', 'RECORDS-RECORD-LAYOUT-ITEM',
+      'RECORDS-RECORD-LAYOUT-SECTION'
+    ]);
+
+    const SKIP_TAGS = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'SVG', 'TEMPLATE']);
+
+    function normalizeCopiedText(raw) {
+      return String(raw || '')
+        .replace(/\r\n/g, '\n')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n[ \t]+/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+
+    function getNativeShadowRoot(el) {
+      if (!el || el.nodeType !== 1) return null;
+      if (el.openOrClosedShadowRoot) return el.openOrClosedShadowRoot;
+      if (el.shadowRoot) return el.shadowRoot;
+      if (typeof chrome !== 'undefined' && chrome.dom && typeof chrome.dom.openOrClosedShadowRoot === 'function') {
+        try {
+          return chrome.dom.openOrClosedShadowRoot(el) || null;
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function isRealNativeShadowRoot(sr) {
+      return Boolean(sr && typeof ShadowRoot !== 'undefined' && sr instanceof ShadowRoot);
+    }
+
+    function isSkippedElement(el) {
+      if (!el || el.nodeType !== 1) return false;
+      const tag = el.tagName ? el.tagName.toUpperCase() : '';
+      if (SKIP_TAGS.has(tag)) return true;
+      if (tag === 'BUTTON') return true;
+      if (el.classList && (el.classList.contains('slds-assistive-text') || el.classList.contains('slds-hide'))) {
+        return true;
+      }
+      if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return true;
+      try {
+        if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return true;
+      } catch (_) {}
+      return false;
+    }
+
+    function getFlatChildren(node) {
+      if (!node) return [];
+      const tag = node.nodeType === 1 && node.tagName ? node.tagName.toUpperCase() : '';
+      if (tag === 'SLOT') {
+        const rootNode = typeof node.getRootNode === 'function' ? node.getRootNode() : null;
+        if (isRealNativeShadowRoot(rootNode) && typeof node.assignedNodes === 'function') {
+          try {
+            const assignedFlat = node.assignedNodes({ flatten: true });
+            if (assignedFlat && assignedFlat.length > 0) return Array.from(assignedFlat);
+          } catch (_) {}
+          try {
+            const assignedDirect = node.assignedNodes();
+            if (assignedDirect && assignedDirect.length > 0) return Array.from(assignedDirect);
+          } catch (_) {}
+        }
+        const lightKids = Array.from(node.childNodes || []);
+        if (lightKids.length > 0) return lightKids;
+      }
+      const sr = node.nodeType === 1 ? getNativeShadowRoot(node) : null;
+      if (sr) {
+        const srKids = Array.from(sr.childNodes || []);
+        if (srKids.length > 0) return srKids;
+      }
+      return Array.from(node.childNodes || []);
+    }
+
+    function getFlatParent(node) {
+      if (!node) return null;
+      if (node.assignedSlot) {
+        const slotRoot = typeof node.assignedSlot.getRootNode === 'function' ? node.assignedSlot.getRootNode() : null;
+        if (isRealNativeShadowRoot(slotRoot)) return node.assignedSlot;
+      }
+      if (node.parentNode) return node.parentNode;
+      if (node.host) return node.host;
+      return null;
+    }
+
+    function findFlatLca(a, b) {
+      if (!a || !b) return document.body || document.documentElement;
+      const ancestors = new Set();
+      let cur = a;
+      for (let i = 0; cur && i < 200; i++) {
+        ancestors.add(cur);
+        cur = getFlatParent(cur);
+      }
+      cur = b;
+      for (let i = 0; cur && i < 200; i++) {
+        if (ancestors.has(cur)) return cur;
+        cur = getFlatParent(cur);
+      }
+      return document.body || document.documentElement;
+    }
+
+    function collectNativeShadowRoots(root, priorityNodes = []) {
+      const out = [];
+      const seen = new Set();
+      const addRoot = (sr) => {
+        if (isRealNativeShadowRoot(sr) && !seen.has(sr)) {
+          seen.add(sr);
+          out.push(sr);
+        }
+      };
+
+      for (const pn of priorityNodes) {
+        let cur = pn;
+        for (let i = 0; cur && i < 40; i++) {
+          if (isRealNativeShadowRoot(cur)) {
+            addRoot(cur);
+          } else if (cur.nodeType === 1) {
+            addRoot(getNativeShadowRoot(cur));
+          }
+          const rn = cur.getRootNode ? cur.getRootNode() : null;
+          cur = cur.parentNode || (rn && rn.host) || null;
+        }
+      }
+
+      const stack = [root || document.body || document.documentElement];
+      let visited = 0;
+      const walkedNodes = new WeakSet();
+      while (stack.length > 0 && visited < 50000) {
+        const node = stack.pop();
+        if (!node || (typeof node === 'object' && walkedNodes.has(node))) continue;
+        if (typeof node === 'object') walkedNodes.add(node);
+        visited++;
+        if (node.nodeType === 1) {
+          if (node.classList && (node.classList.contains('hidden') || node.classList.contains('slds-hide'))) {
+            continue;
+          }
+          if (node.style && node.style.display === 'none') {
+            continue;
+          }
+          const sr = getNativeShadowRoot(node);
+          if (sr) addRoot(sr);
+        }
+        if (node.nodeType === 1 || node.nodeType === 11) {
+          const kids = getFlatChildren(node);
+          for (let i = kids.length - 1; i >= 0; i--) {
+            const k = kids[i];
+            if (k && (k.nodeType === 1 || k.nodeType === 11)) {
+              stack.push(k);
+            }
+          }
+        }
+      }
+      return out;
+    }
+
+    function readFlattenedSlotText(node, seen = new Set()) {
+      if (!node || seen.has(node)) return '';
+      seen.add(node);
+      if (node.nodeType === 3) return node.nodeValue || '';
+      if (node.nodeType !== 1 && node.nodeType !== 11) return '';
+      const tag = node.tagName ? node.tagName.toUpperCase() : '';
+      if (tag === 'BR') return '\n';
+      if (node.nodeType === 1 && isSkippedElement(node)) return '';
+      let out = '';
+      for (const child of getFlatChildren(node)) {
+        out += readFlattenedSlotText(child, seen);
+      }
+      if (BLOCK_TAGS.has(tag) && out.trim()) return `\n${out}\n`;
+      if ((tag === 'TD' || tag === 'TH') && out.trim()) return `${out}\t`;
+      return out;
+    }
+
+    function collectVisibleTextNodes(node, out = [], seen = new Set()) {
+      if (!node || seen.has(node)) return out;
+      seen.add(node);
+      if (node.nodeType === 3) {
+        if ((node.nodeValue || '').trim()) out.push(node);
+        return out;
+      }
+      if (node.nodeType !== 1 && node.nodeType !== 11) return out;
+      if (node.nodeType === 1 && isSkippedElement(node)) return out;
+      for (const child of getFlatChildren(node)) {
+        collectVisibleTextNodes(child, out, seen);
+      }
+      return out;
+    }
+
+    function selectEntireNodeContents(containerNode) {
+      const textNodes = collectVisibleTextNodes(containerNode);
+      if (!textNodes.length) return false;
+      const firstText = textNodes[0];
+      const lastText = textNodes[textNodes.length - 1];
+      const endLen = (lastText.nodeValue || '').length;
+      const winSel = window.getSelection ? window.getSelection() : null;
+      const rootNode = firstText.getRootNode ? firstText.getRootNode() : null;
+      const shadowSel =
+        rootNode && rootNode !== document && typeof rootNode.getSelection === 'function'
+          ? rootNode.getSelection()
+          : null;
+      for (const s of [shadowSel, winSel]) {
+        if (!s) continue;
+        if (firstText.getRootNode() === lastText.getRootNode() && firstText.getRootNode() === document) {
+          try {
+            const range = document.createRange();
+            range.setStart(firstText, 0);
+            range.setEnd(lastText, endLen);
+            s.removeAllRanges();
+            s.addRange(range);
+            if (!s.isCollapsed) return true;
+          } catch (_) {}
+        }
+        try {
+          if (typeof s.setBaseAndExtent === 'function') {
+            s.setBaseAndExtent(firstText, 0, lastText, endLen);
+            if (!s.isCollapsed) return true;
+          }
+        } catch (_) {}
+        try {
+          if (firstText.getRootNode() === lastText.getRootNode()) {
+            const range = document.createRange();
+            range.setStart(firstText, 0);
+            range.setEnd(lastText, endLen);
+            s.removeAllRanges();
+            s.addRange(range);
+            if (!s.isCollapsed) return true;
+          }
+        } catch (_) {}
+      }
+      return false;
+    }
+
+    function serializeComposedRange(startContainer, startOffset, endContainer, endOffset) {
+      if (!startContainer || !endContainer) return '';
+      if (startContainer === endContainer && startContainer.nodeType === 3) {
+        return normalizeCopiedText((startContainer.nodeValue || '').slice(startOffset, endOffset));
+      }
+
+      const lca = findFlatLca(startContainer, endContainer);
+      if (!lca) return '';
+
+      let state = 'before';
+      const chunks = [];
+      const visited = new Set();
+
+      const walk = (node) => {
+        if (!node || state === 'done' || visited.has(node)) return;
+        visited.add(node);
+
+        if (node.nodeType === 3) {
+          const val = node.nodeValue || '';
+          if (node === startContainer && node === endContainer) {
+            chunks.push(val.slice(startOffset, endOffset));
+            state = 'done';
+            return;
+          }
+          if (node === startContainer) {
+            chunks.push(val.slice(startOffset));
+            state = 'inside';
+            return;
+          }
+          if (node === endContainer) {
+            if (state === 'inside') chunks.push(val.slice(0, endOffset));
+            state = 'done';
+            return;
+          }
+          if (state === 'inside') chunks.push(val);
+          return;
+        }
+
+        if (node.nodeType !== 1 && node.nodeType !== 11) return;
+        const tag = node.tagName ? node.tagName.toUpperCase() : '';
+
+        if (node.nodeType === 1 && isSkippedElement(node)) {
+          if (node === startContainer) state = 'inside';
+          if (node === endContainer) state = 'done';
+          return;
+        }
+
+        if (tag === 'BR') {
+          if (state === 'inside') chunks.push('\n');
+          return;
+        }
+
+        const isStartEl = node === startContainer;
+        const isEndEl = node === endContainer;
+        const isBlock = BLOCK_TAGS.has(tag);
+        const beforeLen = chunks.length;
+
+        if (isBlock && state === 'inside') chunks.push('\n');
+
+        if (isStartEl || isEndEl) {
+          const domChildren = Array.from(node.childNodes || []);
+          if (domChildren.length === 0) {
+            const flatChildren = getFlatChildren(node);
+            if (isStartEl && isEndEl) {
+              state = 'inside';
+              if (endOffset > startOffset) {
+                for (let i = 0; i < flatChildren.length; i++) {
+                  walk(flatChildren[i]);
+                  if (state === 'done') break;
+                }
+              }
+              state = 'done';
+            } else if (isStartEl) {
+              state = 'inside';
+              if (startOffset === 0) {
+                for (let i = 0; i < flatChildren.length; i++) {
+                  walk(flatChildren[i]);
+                  if (state === 'done') break;
+                }
+              }
+            } else {
+              if (endOffset > 0) {
+                for (let i = 0; i < flatChildren.length; i++) {
+                  walk(flatChildren[i]);
+                  if (state === 'done') break;
+                }
+              }
+              state = 'done';
+            }
+          } else {
+            const fromIdx = isStartEl ? startOffset : 0;
+            const toIdx = isEndEl ? endOffset : domChildren.length;
+
+            if (isStartEl && isEndEl) {
+              state = 'inside';
+              for (let i = fromIdx; i < toIdx && i < domChildren.length; i++) {
+                walk(domChildren[i]);
+                if (state === 'done') break;
+              }
+              state = 'done';
+            } else if (isStartEl) {
+              state = 'inside';
+              for (let i = fromIdx; i < domChildren.length; i++) {
+                walk(domChildren[i]);
+                if (state === 'done') break;
+              }
+            } else {
+              for (let i = 0; i < toIdx && i < domChildren.length; i++) {
+                walk(domChildren[i]);
+                if (state === 'done') break;
+              }
+              state = 'done';
+            }
+          }
+        } else {
+          const flatChildren = getFlatChildren(node);
+          for (let i = 0; i < flatChildren.length; i++) {
+            walk(flatChildren[i]);
+            if (state === 'done') break;
+          }
+        }
+
+        if (isBlock && chunks.length > beforeLen) chunks.push('\n');
+        if ((tag === 'TD' || tag === 'TH') && chunks.length > beforeLen) chunks.push('\t');
+      };
+
+      walk(lca);
+      return normalizeCopiedText(chunks.join(''));
+    }
+
+    function findFieldValueContainerInPath(path) {
+      for (const node of path) {
+        if (!node || node.nodeType !== 1) continue;
+        const tag = node.tagName ? node.tagName.toUpperCase() : '';
+        if (
+          tag === 'LIGHTNING-FORMATTED-EMAIL' ||
+          tag === 'EMAILUI-FORMATTED-EMAIL-WRAPPER' ||
+          tag === 'EMAILUI-FORMATTED-EMAIL-CONTACT' ||
+          tag === 'LIGHTNING-FORMATTED-TEXT' ||
+          tag === 'LIGHTNING-FORMATTED-NAME' ||
+          tag === 'LIGHTNING-FORMATTED-PHONE' ||
+          tag === 'LIGHTNING-FORMATTED-URL' ||
+          tag === 'SLOT'
+        ) {
+          return node;
+        }
+        if (node.classList) {
+          if (
+            node.classList.contains('test-id__field-value') ||
+            node.classList.contains('fieldComponent') ||
+            node.classList.contains('slds-form-element__static')
+          ) {
+            const lfe = node.querySelector && node.querySelector('lightning-formatted-email');
+            return lfe || node;
+          }
+          if (node.classList.contains('slds-form-element__control')) {
+            const inner =
+              node.querySelector &&
+              node.querySelector('lightning-formatted-email, .test-id__field-value, .slds-form-element__static');
+            if (inner) return inner;
+          }
+        }
+      }
+      return null;
+    }
+
+    function isSameOrRelatedField(a, b) {
+      if (!a || !b) return false;
+      if (a === b) return true;
+      try {
+        if (a.contains && a.contains(b)) return true;
+        if (b.contains && b.contains(a)) return true;
+        const itemA = a.closest && a.closest('records-record-layout-item, .slds-form-element, .fieldComponent');
+        const itemB = b.closest && b.closest('records-record-layout-item, .slds-form-element, .fieldComponent');
+        if (itemA && itemA === itemB) return true;
+      } catch (_) {}
+      return false;
+    }
+
+    function isEditableInPath(path) {
+      for (const node of path || []) {
+        if (!node || node.nodeType !== 1) continue;
+        const tag = node.tagName ? node.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || node.isContentEditable) return true;
+      }
+      let ae = document.activeElement;
+      for (let i = 0; ae && i < 10; i++) {
+        if (ae.nodeType === 1) {
+          const tag = ae.tagName ? ae.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || ae.isContentEditable) return true;
+        }
+        const sr = getNativeShadowRoot(ae);
+        ae = sr && sr.activeElement ? sr.activeElement : null;
+      }
+      return false;
+    }
+
+    function nodeTouchesSlotOrField(startNode) {
+      let cur = startNode;
+      for (let i = 0; cur && i < 25; i++) {
+        if (isRealNativeShadowRoot(cur)) return true;
+        if (cur.nodeType === 1) {
+          const tag = cur.tagName ? cur.tagName.toUpperCase() : '';
+          if (
+            tag === 'SLOT' ||
+            tag.startsWith('LIGHTNING-FORMATTED-') ||
+            tag.startsWith('EMAILUI-FORMATTED-') ||
+            tag === 'RECORDS-RECORD-LAYOUT-ITEM' ||
+            tag === 'FORCE-HIGHLIGHTS-DETAILS-ITEM'
+          ) {
+            return true;
+          }
+          if (
+            cur.classList &&
+            (cur.classList.contains('test-id__field-value') ||
+              cur.classList.contains('slds-form-element__static') ||
+              cur.classList.contains('fieldComponent'))
+          ) {
+            return true;
+          }
+        }
+        const rn = cur.getRootNode ? cur.getRootNode() : null;
+        if (isRealNativeShadowRoot(rn)) return true;
+        cur = cur.parentNode || (rn && rn.host) || null;
+      }
+      return false;
+    }
+
+    document.addEventListener(
+      'mousedown',
+      (e) => {
+        try {
+          markContentCopyFixActive();
+          if (!isClipboardFixEnabledInContent()) return;
+          pointerDownX = e.clientX || 0;
+          pointerDownY = e.clientY || 0;
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+          if (!path || !path.length) return;
+          for (const node of path) {
+            if (!node || node.nodeType !== 1) continue;
+            if (node.tagName && node.tagName.toUpperCase() === 'A') {
+              const href = (node.getAttribute('href') || '').trim().toLowerCase();
+              if (href.startsWith('mailto:') && node.getAttribute('draggable') !== 'false') {
+                node.setAttribute('draggable', 'false');
+              }
+              break;
+            }
+          }
+          lastPointerPath = path.slice(0, 35);
+          lastPointerAt = Date.now();
+          const fieldNode = findFieldValueContainerInPath(path);
+          pointerDownFieldEl = fieldNode || null;
+          if (fieldNode) {
+            lastPointerFieldEl = fieldNode;
+          }
+        } catch (_) {}
+      },
+      true
+    );
+
+    document.addEventListener(
+      'mouseup',
+      (e) => {
+        try {
+          if (!isClipboardFixEnabledInContent()) return;
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+          let upFieldNode = null;
+          if (path && path.length) {
+            lastPointerPath = path.slice(0, 35);
+            lastPointerAt = Date.now();
+            upFieldNode = findFieldValueContainerInPath(path);
+            if (upFieldNode) {
+              lastPointerFieldEl = upFieldNode;
+            }
+          }
+          const draggedDist = Math.hypot((e.clientX || 0) - pointerDownX, (e.clientY || 0) - pointerDownY);
+          if (draggedDist > 4) {
+            lastDblClickEmail = '';
+            lastDblClickSlot = null;
+            // If user dragged across a single read-only field (>= 14px) and a <slot>/Shadow DOM boundary
+            // caused the browser to collapse the selection completely, select the field's text so Cmd+C works!
+            if (draggedDist >= 14 && pointerDownFieldEl && isSameOrRelatedField(pointerDownFieldEl, upFieldNode)) {
+              const sel = window.getSelection ? window.getSelection() : null;
+              if (!sel || sel.isCollapsed) {
+                selectEntireNodeContents(upFieldNode || pointerDownFieldEl);
+              }
+            }
+          } else if (e.detail >= 3 && upFieldNode && !isEditableInPath(path)) {
+            const fullFieldText = normalizeCopiedText(readFlattenedSlotText(upFieldNode));
+            if (SINGLE_EMAIL_RE.test(fullFieldText)) {
+              lastDblClickSlot = upFieldNode;
+              lastDblClickEmail = fullFieldText;
+              lastDblClickAt = Date.now();
+              selectEntireNodeContents(upFieldNode);
+            }
+          }
+        } catch (_) {}
+      },
+      true
+    );
+
+    document.addEventListener(
+      'dragstart',
+      (e) => {
+        try {
+          if (!isClipboardFixEnabledInContent()) return;
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+          for (const node of path) {
+            if (!node || node.nodeType !== 1) continue;
+            if (node.tagName && node.tagName.toUpperCase() === 'A') {
+              const href = (node.getAttribute('href') || '').trim().toLowerCase();
+              if (href.startsWith('mailto:')) {
+                e.preventDefault();
+                return;
+              }
+            }
+          }
+        } catch (_) {}
+      },
+      true
+    );
+
+    document.addEventListener(
+      'dblclick',
+      (e) => {
+        try {
+          if (!isClipboardFixEnabledInContent()) return;
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+          if (isEditableInPath(path)) return;
+          const foundSlot = findFieldValueContainerInPath(path);
+          if (!foundSlot) return;
+          lastDblClickSlot = foundSlot;
+          lastDblClickAt = Date.now();
+          const fullFieldText = normalizeCopiedText(readFlattenedSlotText(foundSlot));
+          const sel = window.getSelection ? window.getSelection() : null;
+          const currentSelected = sel ? normalizeCopiedText(sel.toString()) : '';
+          if (SINGLE_EMAIL_RE.test(fullFieldText)) {
+            lastDblClickEmail = fullFieldText;
+            selectEntireNodeContents(foundSlot);
+            requestAnimationFrame(() => {
+              try {
+                if (lastDblClickSlot === foundSlot && Date.now() - lastDblClickAt < 250) {
+                  const s2 = window.getSelection ? window.getSelection() : null;
+                  if (!s2 || s2.isCollapsed || normalizeCopiedText(s2.toString()) !== fullFieldText) {
+                    selectEntireNodeContents(foundSlot);
+                  }
+                }
+              } catch (_) {}
+            });
+          } else {
+            lastDblClickEmail = '';
+            // If native double-click collapsed across a <slot> or line-wrap seam, select the field value
+            // so Firefox enables cmd_copy (Cmd+C & Right-Click -> Copy)!
+            if (fullFieldText && (!sel || sel.isCollapsed || !currentSelected)) {
+              selectEntireNodeContents(foundSlot);
+            }
+          }
+        } catch (_) {}
+      },
+      true
+    );
+
+    // Ensure Gecko's cmd_copy command is always enabled on Cmd+C / Ctrl+C right after a field double-click
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        try {
+          if (!isClipboardFixEnabledInContent()) return;
+          if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+          if (String(e.key || '').toLowerCase() !== 'c') return;
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+          if (isEditableInPath(path)) return;
+          const sel = window.getSelection ? window.getSelection() : null;
+          if (
+            (!sel || sel.isCollapsed) &&
+            lastDblClickSlot &&
+            lastDblClickSlot.isConnected &&
+            Date.now() - lastDblClickAt < 10000
+          ) {
+            selectEntireNodeContents(lastDblClickSlot);
+          }
+        } catch (_) {}
+      },
+      true
+    );
+
+    document.addEventListener(
+      'copy',
+      (e) => {
+        try {
+          if (!isClipboardFixEnabledInContent()) return;
+          if (!e.clipboardData) return;
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+          if (isEditableInPath(path)) return;
+
+          const sel = window.getSelection ? window.getSelection() : null;
+          const nativeText = sel ? normalizeCopiedText(sel.toString()) : '';
+
+          const priorityNodes = path.slice();
+          if (lastPointerPath.length && Date.now() - lastPointerAt < 30000) {
+            for (const pn of lastPointerPath) {
+              if (pn) priorityNodes.push(pn);
+            }
+          }
+          if (lastDblClickSlot && lastDblClickSlot.isConnected && Date.now() - lastDblClickAt < 15000) {
+            priorityNodes.push(lastDblClickSlot);
+          }
+          if (lastPointerFieldEl && lastPointerFieldEl.isConnected && Date.now() - lastPointerAt < 30000) {
+            priorityNodes.push(lastPointerFieldEl);
+          }
+          const shadowRoots = collectNativeShadowRoots(document.body || document.documentElement, priorityNodes);
+
+          let composedText = '';
+
+          // 1. Primary path: Selection.getComposedRanges() across native ShadowRoots
+          if (sel && typeof sel.getComposedRanges === 'function') {
+            let ranges = [];
+            try {
+              ranges = sel.getComposedRanges({ shadowRoots });
+            } catch (_) {
+              try {
+                ranges = sel.getComposedRanges(...shadowRoots);
+              } catch (_) {}
+            }
+            const parts = [];
+            for (const r of ranges || []) {
+              if (!r || r.collapsed) continue;
+              const txt = serializeComposedRange(r.startContainer, r.startOffset, r.endContainer, r.endOffset);
+              if (txt) parts.push(txt);
+            }
+            composedText = normalizeCopiedText(parts.join('\n'));
+          }
+
+          // 2. Fallback: individual ShadowRoot.getSelection() (Chromium Shadow DOM)
+          if (!composedText) {
+            for (const sr of shadowRoots) {
+              if (sr && typeof sr.getSelection === 'function') {
+                try {
+                  const sSel = sr.getSelection();
+                  if (sSel && sSel.rangeCount > 0 && !sSel.isCollapsed) {
+                    const srRange = sSel.getRangeAt(0);
+                    const srTxt =
+                      serializeComposedRange(
+                        srRange.startContainer,
+                        srRange.startOffset,
+                        srRange.endContainer,
+                        srRange.endOffset
+                      ) || normalizeCopiedText(sSel.toString());
+                    if (srTxt && srTxt.length > composedText.length) {
+                      composedText = srTxt;
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+          }
+
+          // 3. Fallback: window Selection live range serialized through unpatched flat tree
+          if (!composedText && sel && sel.rangeCount > 0) {
+            const r = sel.getRangeAt(0);
+            if (r && !r.collapsed) {
+              composedText = serializeComposedRange(r.startContainer, r.startOffset, r.endContainer, r.endOffset);
+            }
+          }
+
+          // 4. Double-clicked email field protection
+          if (
+            lastDblClickEmail &&
+            lastDblClickSlot &&
+            lastDblClickSlot.isConnected &&
+            Date.now() - lastDblClickAt < 15000 &&
+            (!nativeText || lastDblClickEmail.toLowerCase().includes(nativeText.toLowerCase())) &&
+            (!composedText || lastDblClickEmail.toLowerCase().includes(composedText.toLowerCase()))
+          ) {
+            composedText = lastDblClickEmail;
+          }
+
+          // 5. Fallback: recent double-click or drag on a Shadow DOM <slot> / field value where selection collapsed
+          const recentFieldTarget =
+            (lastDblClickSlot && lastDblClickSlot.isConnected && Date.now() - lastDblClickAt < 15000
+              ? lastDblClickSlot
+              : null) ||
+            (lastPointerFieldEl && lastPointerFieldEl.isConnected && Date.now() - lastPointerAt < 15000
+              ? lastPointerFieldEl
+              : null);
+          if (!composedText && !nativeText && recentFieldTarget) {
+            const hasActiveSelection =
+              (sel && sel.rangeCount > 0 && !sel.isCollapsed) ||
+              shadowRoots.some(
+                (sr) => typeof sr.getSelection === 'function' && sr.getSelection() && !sr.getSelection().isCollapsed
+              );
+            if (hasActiveSelection || (lastDblClickSlot && Date.now() - lastDblClickAt < 10000)) {
+              composedText = normalizeCopiedText(readFlattenedSlotText(recentFieldTarget));
+            }
+          }
+
+          const touchesSlotOrField =
+            (sel && (nodeTouchesSlotOrField(sel.anchorNode) || nodeTouchesSlotOrField(sel.focusNode))) ||
+            (recentFieldTarget && Date.now() - Math.max(lastDblClickAt, lastPointerAt) < 15000);
+
+          const bestText =
+            composedText && (!nativeText || composedText.length >= nativeText.length)
+              ? composedText
+              : nativeText;
+
+          // IMPORTANT: In Firefox (Gecko), Selection.toString() can return non-empty text for nodes inside
+          // a <slot> / LWC field while Gecko's C++ nsDocumentEncoder still writes 0 bytes ("") to the OS
+          // clipboard unless clipboardData.setData('text/plain', ...) + preventDefault() is called!
+          if (bestText && (!nativeText || composedText.length > nativeText.length || touchesSlotOrField)) {
+            e.clipboardData.setData('text/plain', bestText);
+            e.preventDefault();
+          }
+        } catch (_) {}
+      },
+      true
+    );
+  }
+
+  initContentShadowSlotCopyFix();
+
   // 1. Child Frame / iframe Handler (Link Interceptor + Cross/Same-Origin Iframe Theming Bridge)
   if (!isTopWindow) {
     let lastChildSettingsJson = '';
@@ -2549,6 +3360,7 @@
     function applyChildFramePreloadTheme(rawSettings, forceNotify = false) {
       try {
         const s = normalizeSettings(rawSettings);
+        latestClipboardFixEnabled = s.modules?.clipboardFix !== false;
         const serialized = JSON.stringify(s);
         try {
           if (document.documentElement) {
@@ -3251,6 +4063,7 @@
       if (staleTurbo) staleTurbo.remove();
       if (rawSettings && rawSettings.modules) {
         latestSubtabsEnabled = rawSettings.modules.subtabs !== false;
+        latestClipboardFixEnabled = rawSettings.modules.clipboardFix !== false;
       }
       return;
     }
@@ -3267,6 +4080,7 @@
     } catch (_) {}
 
     settings = normalizeSettings(settings);
+    latestClipboardFixEnabled = settings.modules?.clipboardFix !== false;
 
     // 1. Loading Animation Preload (Independent of theming)
     const loadingUrl = getEffectiveLoadingUrl(settings);
@@ -4042,6 +4856,7 @@
     lastBroadcastSettingsJson = serialized;
     pendingContentSettings = s;
     latestSubtabsEnabled = s.modules?.subtabs !== false;
+    latestClipboardFixEnabled = s.modules?.clipboardFix !== false;
 
     try {
       const pageStorage = window.wrappedJSObject?.localStorage || window.localStorage;
