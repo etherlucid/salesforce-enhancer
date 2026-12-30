@@ -37,8 +37,8 @@ These features activate automatically inside Lightning Console apps and stay out
 
 Custom plugins are declarative `.sfe.json` files (`"schemaVersion": 2`) executed safely with zero dynamic JavaScript. Built-in starter templates (Record Card, Related List, Alert Banner, and Multi-Hop Rollup) are included on the Extension Site's **Custom Plugins** page.
 
-- **Mount targets (`mounts`)**: `hoverPanel`, `highlightsPanel`, `recordBanner`, and `rightPane` (either `true` for the target record's own sidebar or an object with `onObject` + `resolveTarget` steps to mount on a related object's sidebar).
-- **Composable `data` steps**: `record`, `relatedList` (supports `forEach` fan-out & `attachAs`), `dateStatus`, `classify`, `filter`, `dedupe`, `rollup`, `sort`, and `compute` (`count`, `sum`, `min`, `max`, `first`, `last`, `unique`, `uniqueJoin`, `daysFromToday`, `coalesce`, `diff`, `cond`, `template`, `joinParts`, `cases`).
+- **Mount targets (`mounts`)**: `hoverPanel`, `highlightsPanel`, `recordBanner`, `centerPane` (frameless indicator strip at the top of the main record column), and `rightPane` (either `true` for the target record's own sidebar or an object with `onObject` + `resolveTarget` steps to mount on a related object's sidebar).
+- **Composable `data` steps**: `record`, `relatedList` (supports `forEach` fan-out & `attachAs`), `dateStatus`, `classify`, `filter`, `dedupe`, `rollup`, `sort`, and `compute` (`count`, `sum`, `min`, `max`, `first`, `last`, `unique`, `uniqueJoin`, `daysFromToday`, `bizDaysFromToday`, `math`, `replace`, `coalesce`, `diff`, `cond`, `template`, `joinParts`, `cases`).
 - **Declarative `view` blocks**: `badgeRow`, `fieldGrid`, `metaRow`, `drawer`, `list`, and `alert`, with safe `{{path || fallback | currency|number|date|upper|lower|join|default:...}}` interpolation and HTML escaping.
 - **Note**: v1.4.0 is a clean break to `schemaVersion: 2` (`.sfe.json`). Legacy v1 `.mod.json` definitions are flagged in the UI and ignored until migrated.
 

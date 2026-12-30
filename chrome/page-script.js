@@ -13064,6 +13064,34 @@
       return Math.round((a.getTime() - b.getTime()) / 86400000);
     }
 
+    function countModBizDaysIso(targetIso, todayIso, opts) {
+      if (!targetIso || !todayIso) return null;
+      const sTarget = String(targetIso).slice(0, 10);
+      const sToday = String(todayIso).slice(0, 10);
+      const dTarget = new Date(`${sTarget}T00:00:00`);
+      const dToday = new Date(`${sToday}T00:00:00`);
+      if (Number.isNaN(dTarget.getTime()) || Number.isNaN(dToday.getTime())) return null;
+      const includeToday = !opts || opts.includeToday !== false;
+      const sign = dTarget.getTime() < dToday.getTime() ? -1 : 1;
+      const start = sign < 0 ? new Date(dTarget) : new Date(dToday);
+      const end = sign < 0 ? new Date(dToday) : new Date(dTarget);
+      if (!includeToday) {
+        start.setDate(start.getDate() + 1);
+      }
+      let count = 0;
+      const cur = new Date(start);
+      while (cur <= end) {
+        const dow = cur.getDay();
+        if (dow !== 0 && dow !== 6) count++;
+        cur.setDate(cur.getDate() + 1);
+      }
+      let res = opts && opts.abs ? count : count * sign;
+      if (opts && typeof opts.min === 'number' && res < opts.min) {
+        res = opts.min;
+      }
+      return res;
+    }
+
     function sfeResolvePath(scope, path) {
       if (!scope || !path || typeof path !== 'string') return undefined;
       const trimmed = path.trim();
@@ -13363,6 +13391,30 @@
         const rawDate = sfeResolvePath(scope, spec.path);
         return rawDate ? diffModDaysIso(rawDate, ctx.$today) : null;
       }
+      if (op === 'bizDaysFromToday') {
+        const rawDate = sfeResolvePath(scope, spec.path);
+        return rawDate ? countModBizDaysIso(rawDate, ctx.$today, spec) : null;
+      }
+      if (op === 'math') {
+        const lRaw = spec.leftPath ? sfeResolvePath(scope, spec.leftPath) : spec.left;
+        const rRaw = spec.rightPath ? sfeResolvePath(scope, spec.rightPath) : spec.right;
+        const l = Number(lRaw) || 0;
+        const r = Number(rRaw) || 0;
+        const fn = String(spec.fn || 'add').toLowerCase();
+        let val = l;
+        if (fn === 'add') val = l + r;
+        else if (fn === 'sub') val = l - r;
+        else if (fn === 'mul') val = l * r;
+        else if (fn === 'div') val = r !== 0 ? l / r : 0;
+        else if (fn === 'round') val = l;
+        if (typeof spec.decimals === 'number' && spec.decimals >= 0 && spec.decimals <= 8) {
+          const factor = Math.pow(10, spec.decimals);
+          val = Math.round(val * factor) / factor;
+        } else if (fn === 'round') {
+          val = Math.round(val);
+        }
+        return val;
+      }
       if (op === 'coalesce') {
         const paths = Array.isArray(spec.paths) ? spec.paths : [];
         for (const p of paths) {
@@ -13370,6 +13422,16 @@
           if (sfeIsPresent(v)) return v;
         }
         return spec.default !== undefined ? spec.default : null;
+      }
+      if (op === 'replace') {
+        const rawVal = spec.path ? sfeResolvePath(scope, spec.path) : spec.value;
+        if (rawVal === null || rawVal === undefined) return '';
+        try {
+          const rx = new RegExp(String(spec.pattern || ''), spec.flags !== undefined ? String(spec.flags) : 'g');
+          return String(rawVal).replace(rx, String(spec.replacement !== undefined ? spec.replacement : '')).trim();
+        } catch (_) {
+          return String(rawVal);
+        }
       }
       if (op === 'diff') {
         const l = Number(sfeResolvePath(scope, spec.leftPath)) || 0;
@@ -14299,6 +14361,8 @@
           ? viewCfg.banner
           : mode === 'highlights'
           ? viewCfg.highlights || viewCfg.hover
+          : mode === 'centerPane'
+          ? viewCfg.centerPane || viewCfg.highlights || viewCfg.hover
           : mode === 'rightPane'
           ? viewCfg.rightPane || viewCfg.hover
           : viewCfg.hover;
@@ -14883,6 +14947,7 @@
 
     const modMountedByUid = new Map(); // `${modId}:${uid}` -> Element
     const modVisibleRightPaneCards = new Map(); // `${modId}:${contextId}` -> Element
+    const modVisibleCenterPaneStrips = new Map(); // `${modId}:${contextId}` -> Element
     let nextModMountUid = 1;
 
     function ensureModGlobalStyles() {
@@ -14968,10 +15033,11 @@
       }
       modMountedByUid.clear();
       modVisibleRightPaneCards.clear();
+      modVisibleCenterPaneStrips.clear();
       forEachModRoot((root) => {
         if (!root.querySelectorAll) return;
         root
-          .querySelectorAll('.sfe-mod-hover-box, .sfe-mod-highlights-bar, .sfe-mod-banner, .sfe-mod-rightpane-card')
+          .querySelectorAll('.sfe-mod-hover-box, .sfe-mod-highlights-bar, .sfe-mod-banner, .sfe-mod-rightpane-card, .sfe-mod-centerpane-strip')
           .forEach((el) => el.remove());
       }, { includeInactiveTabs: true });
     }
@@ -15211,6 +15277,14 @@
       'flexipage-record-home-template-desktop2 .sidebar, ' +
       'flexipage-record-home-three-col-template-desktop2 .right-col';
 
+    const CENTER_PANE_SELECTOR =
+      'flexipage-record-home-scrollable-column.main-col, ' +
+      '[id^="mainColumn"], ' +
+      '.region-main, ' +
+      'flexipage-record-home-template-desktop2 .main, ' +
+      'flexipage-record-home-with-subheader-template-desktop2 .main, ' +
+      'flexipage-record-home-three-col-template-desktop2 .main-col';
+
     function runInspectorModOnRoot(plugin, root) {
       const prefix = plugin.target.keyPrefix;
       const mounts = plugin.mounts || {};
@@ -15322,6 +15396,65 @@
                 bindModContainerEvents(bar);
               }
             }
+          }
+        }
+      }
+
+      // 2b. Center Pane / Main Column (compact frameless indicator strip)
+      const cpCfg = mounts.centerPane;
+      const cpEnabled = cpCfg === true || (cpCfg && cpCfg.enabled);
+      if (cpEnabled && root.querySelectorAll) {
+        const cpKey = `${plugin.id}:cp`;
+        const centerCols = root.querySelectorAll(CENTER_PANE_SELECTOR);
+        for (const centerCol of centerCols) {
+          const rect = centerCol.getBoundingClientRect();
+          if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+          const existingStrip =
+            findModMountedChild(cpKey, centerCol, centerCol, 'sfe-mod-centerpane-strip') ||
+            centerCol.querySelector(`.sfe-mod-centerpane-strip[data-sfe-mod-id="${cpKey}"]`);
+          const tid = readContextRecordIdByPrefix(centerCol, prefix);
+          if (!tid) {
+            if (existingStrip) existingStrip.remove();
+            clearModMountedElement(cpKey, centerCol);
+            continue;
+          }
+
+          const visKey = `${cpKey}:${tid}`;
+          const prevGlobal = modVisibleCenterPaneStrips.get(visKey);
+          const prevRect = prevGlobal && prevGlobal.isConnected ? prevGlobal.getBoundingClientRect() : null;
+          if (!existingStrip && prevRect && prevRect.width > 0 && prevRect.height > 0) continue;
+
+          const cached = getCachedModTarget(plugin.id, tid);
+          const err = getModError(`${plugin.id}:${tid}`);
+          if (!cached && !err) {
+            fetchModTargetData(plugin, tid).catch(() => {});
+            continue;
+          }
+
+          const cpHtml = renderSfeViewBlocks(plugin, tid, cached, err, 'centerPane', `centerpane:${plugin.id}:${tid}`);
+          if (!cpHtml) {
+            if (existingStrip) existingStrip.remove();
+            clearModMountedElement(cpKey, centerCol);
+            if (modVisibleCenterPaneStrips.get(visKey) === existingStrip) modVisibleCenterPaneStrips.delete(visKey);
+            continue;
+          }
+
+          let strip = existingStrip;
+          if (!strip) {
+            strip = document.createElement('div');
+            strip.className = 'sfe-mod-centerpane-strip';
+            strip.dataset.sfeModId = cpKey;
+            strip.style.cssText = 'display:block; margin:0 0 0.5rem 0; width:100%; box-sizing:border-box;';
+            trackModMountedElement(cpKey, centerCol, strip);
+            modVisibleCenterPaneStrips.set(visKey, strip);
+            centerCol.prepend(strip);
+          }
+
+          const stamp = `${tid}|${cached && cached._meta ? cached._meta.cachedAt : ''}|${err ? err.message : ''}`;
+          if (strip.dataset.sfeStamp !== stamp) {
+            strip.dataset.sfeStamp = stamp;
+            strip.innerHTML = cpHtml;
+            bindModContainerEvents(strip);
           }
         }
       }

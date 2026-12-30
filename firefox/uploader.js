@@ -1259,11 +1259,11 @@
     if (!rawMod.view || typeof rawMod.view !== 'object') {
       throw new Error('Plugin JSON requires a "view" object.');
     }
-    const hasViewBlocks = ['hover', 'highlights', 'rightPane', 'banner'].some(
+    const hasViewBlocks = ['hover', 'highlights', 'rightPane', 'centerPane', 'banner'].some(
       (k) => Array.isArray(rawMod.view[k]) && rawMod.view[k].length > 0
     );
     if (!hasViewBlocks) {
-      throw new Error('Plugin "view" requires at least one non-empty block array (hover, highlights, rightPane, or banner).');
+      throw new Error('Plugin "view" requires at least one non-empty block array (hover, highlights, rightPane, centerPane, or banner).');
     }
     return Object.assign({}, rawMod, {
       schemaVersion: 2,
