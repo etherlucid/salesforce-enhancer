@@ -15400,11 +15400,12 @@
         }
       }
 
-      // 2b. Center Pane / Main Column (compact frameless indicator strip)
+      // 2b. Center Pane / Main Column (compact frameless indicator strip at bottom of topmost section)
       const cpCfg = mounts.centerPane;
       const cpEnabled = cpCfg === true || (cpCfg && cpCfg.enabled);
       if (cpEnabled && root.querySelectorAll) {
         const cpKey = `${plugin.id}:cp`;
+        const cpPosition = (cpCfg && typeof cpCfg === 'object' && cpCfg.position) || 'bottomOfTopSection';
         const centerCols = root.querySelectorAll(CENTER_PANE_SELECTOR);
         for (const centerCol of centerCols) {
           const rect = centerCol.getBoundingClientRect();
@@ -15439,15 +15440,63 @@
             continue;
           }
 
+          // Resolve target mount container: bottom of the topmost visible section (default) or top of center column
+          let mountHost = centerCol;
+          let insideCard = false;
+          if (cpPosition !== 'top') {
+            let topSection = null;
+            const comps = centerCol.querySelectorAll('flexipage-component2');
+            for (const comp of comps) {
+              const r = comp.getBoundingClientRect();
+              if (r && r.width > 0 && r.height > 0) {
+                topSection = comp;
+                break;
+              }
+            }
+            if (!topSection) {
+              for (const child of centerCol.children || []) {
+                if (child.classList && child.classList.contains('sfe-mod-centerpane-strip')) continue;
+                const r = child.getBoundingClientRect();
+                if (r && r.width > 0 && r.height > 0) {
+                  topSection = child;
+                  break;
+                }
+              }
+            }
+            if (topSection) {
+              const directCard = topSection.querySelector(
+                ':scope > .slds-card, :scope > article.slds-card, :scope > .highlights.slds-page-header'
+              );
+              if (directCard) {
+                mountHost = directCard;
+                insideCard = true;
+              } else {
+                mountHost = topSection;
+              }
+            }
+          }
+
           let strip = existingStrip;
           if (!strip) {
             strip = document.createElement('div');
             strip.className = 'sfe-mod-centerpane-strip';
             strip.dataset.sfeModId = cpKey;
-            strip.style.cssText = 'display:block; margin:0 0 0.5rem 0; width:100%; box-sizing:border-box;';
             trackModMountedElement(cpKey, centerCol, strip);
             modVisibleCenterPaneStrips.set(visKey, strip);
-            centerCol.prepend(strip);
+          }
+
+          strip.style.cssText = insideCard
+            ? 'display:block; margin-top:0.35rem; padding:0.4rem 0.75rem; border-top:1px solid var(--lwc-colorBorder, #dddbda); width:100%; box-sizing:border-box;'
+            : cpPosition === 'top'
+            ? 'display:block; margin:0 0 0.5rem 0; width:100%; box-sizing:border-box;'
+            : 'display:block; margin:0.35rem 0 0 0; width:100%; box-sizing:border-box;';
+
+          if (cpPosition === 'top') {
+            if (strip.parentElement !== centerCol || centerCol.firstElementChild !== strip) {
+              centerCol.prepend(strip);
+            }
+          } else if (strip.parentElement !== mountHost || mountHost.lastElementChild !== strip) {
+            mountHost.appendChild(strip);
           }
 
           const stamp = `${tid}|${cached && cached._meta ? cached._meta.cachedAt : ''}|${err ? err.message : ''}`;
