@@ -1235,6 +1235,37 @@
     if (chkModLoadingStudio) chkModLoadingStudio.checked = currentSettings.modules.loadingAnimation === true;
   }
 
+  const VALID_MOUNT_REGIONS = new Set([
+    'leftPane',
+    'centerPane',
+    'rightPane',
+    'subheader',
+    'highlightsPanel',
+    'recordBanner',
+    'hoverPanel'
+  ]);
+
+  function summarizeEnabledMounts(mounts) {
+    if (!mounts || typeof mounts !== 'object') return [];
+    const out = [];
+    for (const region of VALID_MOUNT_REGIONS) {
+      const cfg = mounts[region];
+      if (cfg === true) {
+        out.push(region);
+      } else if (cfg && typeof cfg === 'object' && !Array.isArray(cfg) && cfg.enabled !== false) {
+        out.push(cfg.view ? `${region}:${cfg.view}` : region);
+      }
+    }
+    if (Array.isArray(mounts.placements)) {
+      mounts.placements.forEach((pl) => {
+        if (!pl || typeof pl !== 'object' || pl.enabled === false) return;
+        const reg = String(pl.region || pl.mount || 'centerPane').trim();
+        out.push(pl.view ? `${reg}:${pl.view}` : reg);
+      });
+    }
+    return out;
+  }
+
   function validateModObject(rawMod) {
     if (!rawMod || typeof rawMod !== 'object' || Array.isArray(rawMod)) {
       throw new Error('Plugin must be a JSON object.');
@@ -1256,14 +1287,39 @@
     if (!Array.isArray(rawMod.data) || rawMod.data.length === 0) {
       throw new Error('Plugin JSON requires a non-empty "data" array of steps.');
     }
-    if (!rawMod.view || typeof rawMod.view !== 'object') {
+    if (!rawMod.view || typeof rawMod.view !== 'object' || Array.isArray(rawMod.view)) {
       throw new Error('Plugin JSON requires a "view" object.');
     }
-    const hasViewBlocks = ['hover', 'highlights', 'rightPane', 'centerPane', 'banner'].some(
-      (k) => Array.isArray(rawMod.view[k]) && rawMod.view[k].length > 0
-    );
+    const hasViewBlocks = Object.values(rawMod.view).some((v) => Array.isArray(v) && v.length > 0);
     if (!hasViewBlocks) {
-      throw new Error('Plugin "view" requires at least one non-empty block array (hover, highlights, rightPane, centerPane, or banner).');
+      throw new Error('Plugin "view" requires at least one non-empty block array.');
+    }
+    if (rawMod.mounts && typeof rawMod.mounts === 'object') {
+      if (rawMod.mounts.placements !== undefined && !Array.isArray(rawMod.mounts.placements)) {
+        throw new Error('Plugin "mounts.placements" must be an array when provided.');
+      }
+      const checkMountViewRef = (cfg, label) => {
+        if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg) || cfg.enabled === false) return;
+        if (typeof cfg.view === 'string' && cfg.view.trim()) {
+          const vName = cfg.view.trim();
+          if (!Array.isArray(rawMod.view[vName]) || rawMod.view[vName].length === 0) {
+            throw new Error(`Mount "${label}" references view "${vName}", which is missing or empty under "view".`);
+          }
+        }
+      };
+      for (const region of VALID_MOUNT_REGIONS) {
+        checkMountViewRef(rawMod.mounts[region], region);
+      }
+      if (Array.isArray(rawMod.mounts.placements)) {
+        rawMod.mounts.placements.forEach((pl, idx) => {
+          if (!pl || typeof pl !== 'object' || pl.enabled === false) return;
+          const reg = String(pl.region || pl.mount || 'centerPane').trim();
+          if (!VALID_MOUNT_REGIONS.has(reg)) {
+            throw new Error(`Placement #${idx + 1} specifies unsupported region "${reg}".`);
+          }
+          checkMountViewRef(pl, `placements[${idx}]`);
+        });
+      }
     }
     return Object.assign({}, rawMod, {
       schemaVersion: 2,
@@ -1285,7 +1341,7 @@
       const parsed = JSON.parse(raw);
       const item = Array.isArray(parsed) ? parsed[0] : (parsed && Array.isArray(parsed.mods) ? parsed.mods[0] : parsed);
       const valid = validateModObject(item);
-      const mounts = Object.keys(valid.mounts || {}).filter((k) => valid.mounts[k] === true || valid.mounts[k]?.enabled === true);
+      const mounts = summarizeEnabledMounts(valid.mounts);
       modSchemaSummary.innerHTML = `
         <span>Schema: <strong style="color:#065f46;">v2 Valid</strong></span>
         <span>ID: <strong>${escapeHtml(valid.id)}</strong></span>

@@ -817,8 +817,12 @@
     if (!Array.isArray(rawMod.data) || rawMod.data.length === 0) {
       throw new Error('Plugin JSON requires a non-empty "data" array.');
     }
-    if (!rawMod.view || typeof rawMod.view !== 'object') {
+    if (!rawMod.view || typeof rawMod.view !== 'object' || Array.isArray(rawMod.view)) {
       throw new Error('Plugin JSON requires a "view" object.');
+    }
+    const hasViewBlocks = Object.values(rawMod.view).some((v) => Array.isArray(v) && v.length > 0);
+    if (!hasViewBlocks) {
+      throw new Error('Plugin "view" requires at least one non-empty block array.');
     }
     return Object.assign({}, rawMod, {
       schemaVersion: 2,

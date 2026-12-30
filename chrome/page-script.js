@@ -12567,6 +12567,9 @@
                 syncConsoleHomeActiveState();
                 setTimeout(syncConsoleHomeActiveState, 60);
                 if (typeof scheduleKbUiRefresh === 'function') scheduleKbUiRefresh(90);
+                if (typeof hasConfiguredInspectorMods === 'function' && hasConfiguredInspectorMods() && typeof scheduleModDomScan === 'function') {
+                  scheduleModDomScan(60);
+                }
               } catch (_) {}
               return res;
             };
@@ -13108,20 +13111,83 @@
       return cur;
     }
 
-    function sfeFormatValue(val, fmtExpr) {
-      if (!fmtExpr) {
-        if (val === null || val === undefined) return '';
-        if (Array.isArray(val)) return val.join(', ');
-        return String(val);
+    function sfeUnquotePipeArg(raw) {
+      if (typeof raw !== 'string' || raw.length < 2) return raw;
+      const first = raw[0];
+      const last = raw[raw.length - 1];
+      if ((first === "'" && last === "'") || (first === '"' && last === '"')) {
+        return raw.slice(1, -1);
       }
-      const colonIdx = fmtExpr.indexOf(':');
-      const fmt = (colonIdx >= 0 ? fmtExpr.slice(0, colonIdx) : fmtExpr).trim().toLowerCase();
-      const arg = colonIdx >= 0 ? fmtExpr.slice(colonIdx + 1) : '';
+      return raw;
+    }
+
+    function sfeFormatLocalIsoDate(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function sfeParseDateSafe(raw) {
+      if (raw === null || raw === undefined || raw === '') return null;
+      if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+      const s = String(raw).trim();
+      if (!s) return null;
+      const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    function sfeIsSafeRegexPattern(pattern, maxLen = 512) {
+      if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > maxLen) return false;
+      // Reject common nested-quantifier catastrophic backtracking shapes such as (a+)+ or (.*)*
+      if (/\([^()]*[+*][^()]*\)[+*?]/.test(pattern)) return false;
+      return true;
+    }
+
+    function sfeApplySinglePipe(val, rawPipeExpr) {
+      const pipeExpr = String(rawPipeExpr || '');
+      if (!pipeExpr.trim()) return val;
+      const colonIdx = pipeExpr.indexOf(':');
+      const fmt = (colonIdx >= 0 ? pipeExpr.slice(0, colonIdx) : pipeExpr).trim().toLowerCase();
+      const rawArg = colonIdx >= 0 ? pipeExpr.slice(colonIdx + 1) : '';
+      const arg = sfeUnquotePipeArg(rawArg);
 
       if (fmt === 'default') {
-        return val === null || val === undefined || val === '' ? arg : String(val);
+        const isEmpty =
+          val === null ||
+          val === undefined ||
+          val === '' ||
+          (Array.isArray(val) && val.length === 0);
+        return isEmpty ? arg : val;
+      }
+      if (fmt === 'count') {
+        return Array.isArray(val) ? val.length : 0;
       }
       if (val === null || val === undefined || val === '') return '';
+
+      if (fmt === 'trim') return String(val).trim();
+      if (fmt === 'upper') return String(val).toUpperCase();
+      if (fmt === 'lower') return String(val).toLowerCase();
+      if (fmt === 'truncate') {
+        const maxLen = parseInt(arg.trim(), 10);
+        const s = String(val);
+        return Number.isFinite(maxLen) && maxLen > 0 && s.length > maxLen ? `${s.slice(0, maxLen)}…` : s;
+      }
+      if (fmt === 'date') {
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const d = sfeParseDateSafe(s);
+        return d ? sfeFormatLocalIsoDate(d) : s.slice(0, 10);
+      }
+      if (fmt === 'datetime') {
+        const d = sfeParseDateSafe(val);
+        if (!d) return String(val);
+        try {
+          return new Intl.DateTimeFormat(undefined, {
+            dateStyle: 'short',
+            timeStyle: 'short'
+          }).format(d);
+        } catch (_) {
+          return `${sfeFormatLocalIsoDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        }
+      }
       if (fmt === 'currency') {
         const n = Number(val);
         if (Number.isFinite(n)) {
@@ -13139,14 +13205,50 @@
       }
       if (fmt === 'number') {
         const n = Number(val);
-        return Number.isFinite(n) ? n.toLocaleString() : String(val);
+        if (!Number.isFinite(n)) return String(val);
+        const decRaw = arg.trim();
+        if (decRaw !== '') {
+          const dec = parseInt(decRaw, 10);
+          if (Number.isFinite(dec) && dec >= 0 && dec <= 20) {
+            return n.toLocaleString(undefined, {
+              minimumFractionDigits: dec,
+              maximumFractionDigits: dec
+            });
+          }
+        }
+        return n.toLocaleString();
       }
-      if (fmt === 'upper') return String(val).toUpperCase();
-      if (fmt === 'lower') return String(val).toLowerCase();
-      if (fmt === 'date') return String(val).slice(0, 10);
       if (fmt === 'join') {
-        return Array.isArray(val) ? val.filter(Boolean).join(arg || ', ') : String(val);
+        const sep = colonIdx >= 0 && arg !== '' ? arg : ', ';
+        return Array.isArray(val)
+          ? val.filter((x) => x !== null && x !== undefined && x !== '').join(sep)
+          : String(val);
       }
+      if (fmt === 'replace') {
+        const sepIdx = rawArg.indexOf(':');
+        const search = sfeUnquotePipeArg(sepIdx >= 0 ? rawArg.slice(0, sepIdx) : rawArg);
+        const replacement = sfeUnquotePipeArg(sepIdx >= 0 ? rawArg.slice(sepIdx + 1) : '');
+        if (!search) return String(val);
+        return String(val).split(search).join(replacement);
+      }
+      return val;
+    }
+
+    function sfeFormatValue(val, fmtExpr) {
+      if (fmtExpr) {
+        const pipes = String(fmtExpr)
+          .split(/ ?(?<!\|)\|(?!\|) ?/)
+          .filter((p) => p.trim().length > 0);
+        let cur = val;
+        for (const p of pipes) {
+          cur = sfeApplySinglePipe(cur, p);
+        }
+        if (cur === null || cur === undefined) return '';
+        if (Array.isArray(cur)) return cur.join(', ');
+        return String(cur);
+      }
+      if (val === null || val === undefined) return '';
+      if (Array.isArray(val)) return val.join(', ');
       return String(val);
     }
 
@@ -13154,15 +13256,15 @@
       if (template === null || template === undefined) return '';
       const str = String(template);
       if (!str.includes('{{')) return str;
-      return str.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, rawExpr) => {
-        // Split format pipe (single `|`, not `||`)
-        let exprPart = rawExpr;
-        let fmtPart = '';
-        const pipeMatch = rawExpr.match(/(?<!\|)\|(?!\|)/);
-        if (pipeMatch && typeof pipeMatch.index === 'number') {
-          exprPart = rawExpr.slice(0, pipeMatch.index).trim();
-          fmtPart = rawExpr.slice(pipeMatch.index + 1).trim();
-        }
+      return str.replace(/\{\{([^}]+?)\}\}/g, (_, rawInner) => {
+        const rawExpr =
+          rawInner.startsWith(' ') && rawInner.endsWith(' ') && rawInner.length >= 2
+            ? rawInner.slice(1, -1)
+            : rawInner.replace(/^\s+/, '');
+        // Split chained format pipes (single `|`, not `||`), consuming at most one padding space around `|`
+        const segments = rawExpr.split(/ ?(?<!\|)\|(?!\|) ?/);
+        const exprPart = (segments[0] || '').trim();
+        const fmtPart = segments.length > 1 ? segments.slice(1).join(' | ') : '';
         const candidates = exprPart.split('||').map((s) => s.trim()).filter(Boolean);
         let val = undefined;
         for (const p of candidates) {
@@ -13395,23 +13497,122 @@
         const rawDate = sfeResolvePath(scope, spec.path);
         return rawDate ? countModBizDaysIso(rawDate, ctx.$today, spec) : null;
       }
+      if (op === 'hoursFromNow') {
+        const rawDate = sfeResolvePath(scope, spec.path);
+        const d = sfeParseDateSafe(rawDate);
+        if (!d) return null;
+        let hrs = (d.getTime() - Date.now()) / 3600000;
+        if (spec.abs) hrs = Math.abs(hrs);
+        const dec = typeof spec.decimals === 'number' && spec.decimals >= 0 && spec.decimals <= 8 ? spec.decimals : 2;
+        const factor = Math.pow(10, dec);
+        return Math.round(hrs * factor) / factor;
+      }
+      if (op === 'dateDiff') {
+        const startRaw = spec.startPath !== undefined ? sfeResolvePath(scope, spec.startPath) : (spec.start ?? ctx.$today);
+        const endRaw = spec.endPath !== undefined ? sfeResolvePath(scope, spec.endPath) : (spec.end ?? ctx.$today);
+        if (!startRaw || !endRaw) return null;
+        const unit = String(spec.unit || 'days').toLowerCase();
+        if (unit === 'bizdays') {
+          return countModBizDaysIso(endRaw, startRaw, spec);
+        }
+        if (unit === 'hours') {
+          const dStart = sfeParseDateSafe(startRaw);
+          const dEnd = sfeParseDateSafe(endRaw);
+          if (!dStart || !dEnd) return null;
+          let hrs = (dEnd.getTime() - dStart.getTime()) / 3600000;
+          if (spec.abs) hrs = Math.abs(hrs);
+          const dec = typeof spec.decimals === 'number' && spec.decimals >= 0 && spec.decimals <= 8 ? spec.decimals : 2;
+          const factor = Math.pow(10, dec);
+          return Math.round(hrs * factor) / factor;
+        }
+        let days = diffModDaysIso(endRaw, startRaw);
+        if (days !== null && spec.abs) days = Math.abs(days);
+        return days;
+      }
+      if (op === 'formatDate') {
+        const rawDate = spec.path ? sfeResolvePath(scope, spec.path) : spec.value;
+        if (rawDate === null || rawDate === undefined || rawDate === '') return '';
+        const s = String(rawDate).trim();
+        const style = String(spec.style || 'iso').toLowerCase();
+        if (style === 'iso') {
+          if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+          const d = sfeParseDateSafe(s);
+          return d ? sfeFormatLocalIsoDate(d) : s.slice(0, 10);
+        }
+        const d = sfeParseDateSafe(s);
+        if (!d) return s;
+        if (style === 'short') {
+          try {
+            return new Intl.DateTimeFormat(undefined, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric'
+            }).format(d);
+          } catch (_) {
+            return sfeFormatLocalIsoDate(d);
+          }
+        }
+        if (style === 'relative') {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+            const days = diffModDaysIso(s, ctx.$today || getModLocalTodayIso());
+            if (days === 0) return 'today';
+            if (days === 1) return 'tomorrow';
+            if (days === -1) return 'yesterday';
+            return days > 1 ? `in ${days}d` : `${Math.abs(days)}d ago`;
+          }
+          const diffSec = Math.round((d.getTime() - Date.now()) / 1000);
+          const absSec = Math.abs(diffSec);
+          if (absSec < 60) return 'just now';
+          if (absSec < 3600) {
+            const m = Math.round(absSec / 60);
+            return diffSec > 0 ? `in ${m}m` : `${m}m ago`;
+          }
+          if (absSec < 86400) {
+            const h = Math.round(absSec / 3600);
+            return diffSec > 0 ? `in ${h}h` : `${h}h ago`;
+          }
+          const days = Math.round(absSec / 86400);
+          return diffSec > 0 ? `in ${days}d` : `${days}d ago`;
+        }
+        return sfeFormatLocalIsoDate(d);
+      }
       if (op === 'math') {
-        const lRaw = spec.leftPath ? sfeResolvePath(scope, spec.leftPath) : spec.left;
-        const rRaw = spec.rightPath ? sfeResolvePath(scope, spec.rightPath) : spec.right;
+        const lRaw =
+          spec.leftPath !== undefined
+            ? sfeResolvePath(scope, spec.leftPath)
+            : spec.path !== undefined
+            ? sfeResolvePath(scope, spec.path)
+            : spec.left !== undefined
+            ? spec.left
+            : spec.value;
+        const rRaw = spec.rightPath !== undefined ? sfeResolvePath(scope, spec.rightPath) : spec.right;
         const l = Number(lRaw) || 0;
         const r = Number(rRaw) || 0;
         const fn = String(spec.fn || 'add').toLowerCase();
+        const hasDecimals = typeof spec.decimals === 'number' && spec.decimals >= 0 && spec.decimals <= 8;
+        const factor = hasDecimals ? Math.pow(10, spec.decimals) : 1;
+
         let val = l;
         if (fn === 'add') val = l + r;
         else if (fn === 'sub') val = l - r;
         else if (fn === 'mul') val = l * r;
         else if (fn === 'div') val = r !== 0 ? l / r : 0;
-        else if (fn === 'round') val = l;
-        if (typeof spec.decimals === 'number' && spec.decimals >= 0 && spec.decimals <= 8) {
-          const factor = Math.pow(10, spec.decimals);
+        else if (fn === 'mod') val = r !== 0 ? l % r : 0;
+        else if (fn === 'min') val = Math.min(l, r);
+        else if (fn === 'max') val = Math.max(l, r);
+        else if (fn === 'abs') val = Math.abs(l);
+        else if (fn === 'floor') val = hasDecimals ? Math.floor(l * factor) / factor : Math.floor(l);
+        else if (fn === 'ceil') val = hasDecimals ? Math.ceil(l * factor) / factor : Math.ceil(l);
+        else if (fn === 'round') val = hasDecimals ? Math.round(l * factor) / factor : Math.round(l);
+        else if (fn === 'clamp') val = l;
+
+        const minBound = spec.minPath !== undefined ? Number(sfeResolvePath(scope, spec.minPath)) : spec.min;
+        const maxBound = spec.maxPath !== undefined ? Number(sfeResolvePath(scope, spec.maxPath)) : spec.max;
+        if (typeof minBound === 'number' && Number.isFinite(minBound)) val = Math.max(minBound, val);
+        if (typeof maxBound === 'number' && Number.isFinite(maxBound)) val = Math.min(maxBound, val);
+
+        if (hasDecimals && fn !== 'floor' && fn !== 'ceil') {
           val = Math.round(val * factor) / factor;
-        } else if (fn === 'round') {
-          val = Math.round(val);
         }
         return val;
       }
@@ -13426,12 +13627,139 @@
       if (op === 'replace') {
         const rawVal = spec.path ? sfeResolvePath(scope, spec.path) : spec.value;
         if (rawVal === null || rawVal === undefined) return '';
-        try {
-          const rx = new RegExp(String(spec.pattern || ''), spec.flags !== undefined ? String(spec.flags) : 'g');
-          return String(rawVal).replace(rx, String(spec.replacement !== undefined ? spec.replacement : '')).trim();
-        } catch (_) {
-          return String(rawVal);
+        let out = String(rawVal);
+        const steps = [];
+        if (spec.pattern !== undefined) {
+          steps.push({
+            pattern: spec.pattern,
+            replacement: spec.replacement,
+            flags: spec.flags
+          });
         }
+        if (Array.isArray(spec.replacements)) {
+          for (const r of spec.replacements) {
+            if (r && r.pattern !== undefined) steps.push(r);
+          }
+        }
+        for (const step of steps) {
+          const pat = String(step.pattern || '');
+          if (!pat || pat.length > 1024) continue;
+          try {
+            const rx = new RegExp(pat, step.flags !== undefined ? String(step.flags) : 'g');
+            out = out.replace(rx, String(step.replacement !== undefined ? step.replacement : ''));
+          } catch (_) {}
+        }
+        return spec.trim === false ? out : out.trim();
+      }
+      if (op === 'trim') {
+        const rawVal = spec.path ? sfeResolvePath(scope, spec.path) : spec.value;
+        return rawVal === null || rawVal === undefined ? '' : String(rawVal).trim();
+      }
+      if (op === 'lower' || op === 'upper') {
+        const rawVal = spec.path ? sfeResolvePath(scope, spec.path) : spec.value;
+        if (rawVal === null || rawVal === undefined) return '';
+        return op === 'lower' ? String(rawVal).toLowerCase() : String(rawVal).toUpperCase();
+      }
+      if (op === 'split') {
+        const rawVal = spec.path ? sfeResolvePath(scope, spec.path) : spec.value;
+        if (rawVal === null || rawVal === undefined || rawVal === '') return [];
+        const sep = spec.sep !== undefined ? String(spec.sep) : ';';
+        let parts = Array.isArray(rawVal)
+          ? rawVal.map((v) => String(v ?? ''))
+          : String(rawVal).split(sep);
+        if (spec.trim !== false) {
+          parts = parts.map((s) => s.trim());
+        }
+        if (spec.filterEmpty !== false) {
+          parts = parts.filter((s) => s.length > 0);
+        }
+        if (Array.isArray(spec.exclude) && spec.exclude.length > 0) {
+          if (spec.ignoreCase) {
+            const exLower = new Set(spec.exclude.map((x) => String(x).toLowerCase()));
+            parts = parts.filter((s) => !exLower.has(s.toLowerCase()));
+          } else {
+            const exSet = new Set(spec.exclude.map((x) => String(x)));
+            parts = parts.filter((s) => !exSet.has(s));
+          }
+        }
+        return parts;
+      }
+      if (op === 'slice') {
+        const rawVal = spec.path
+          ? sfeResolvePath(scope, spec.path)
+          : spec.from
+          ? sfeResolvePath(scope, spec.from)
+          : spec.value;
+        if (rawVal === null || rawVal === undefined) {
+          return spec.default !== undefined ? spec.default : null;
+        }
+        const start = typeof spec.start === 'number' ? spec.start : 0;
+        const end = typeof spec.end === 'number' ? spec.end : undefined;
+        if (Array.isArray(rawVal)) return rawVal.slice(start, end);
+        return String(rawVal).slice(start, end);
+      }
+      if (op === 'match') {
+        const rawVal = spec.path ? sfeResolvePath(scope, spec.path) : spec.value;
+        if (rawVal === null || rawVal === undefined || rawVal === '') {
+          return spec.default !== undefined ? spec.default : null;
+        }
+        const pat = String(spec.pattern || '');
+        if (!sfeIsSafeRegexPattern(pat, 512)) {
+          return spec.default !== undefined ? spec.default : null;
+        }
+        const input = String(rawVal).slice(0, 16384);
+        const grp = typeof spec.group === 'number' && spec.group >= 0 ? spec.group : 0;
+        const rawFlags = spec.flags !== undefined ? String(spec.flags) : '';
+        try {
+          if (spec.all) {
+            const flagsWithG = rawFlags.includes('g') ? rawFlags : `${rawFlags}g`;
+            const rx = new RegExp(pat, flagsWithG);
+            return Array.from(input.matchAll(rx), (m) => (m[grp] !== undefined ? m[grp] : m[0]));
+          }
+          const cleanFlags = rawFlags.replace(/g/g, '');
+          const rx = new RegExp(pat, cleanFlags);
+          const m = rx.exec(input);
+          if (!m || m[grp] === undefined) {
+            return spec.default !== undefined ? spec.default : null;
+          }
+          return m[grp];
+        } catch (_) {
+          return spec.default !== undefined ? spec.default : null;
+        }
+      }
+      if (op === 'filter') {
+        const list = getFilteredList();
+        return typeof spec.limit === 'number' && spec.limit > 0 ? list.slice(0, spec.limit) : list;
+      }
+      if (op === 'map') {
+        const list = getFilteredList();
+        let mapped;
+        if (typeof spec.template === 'string') {
+          mapped = list.map((item) => sfeInterpolate(spec.template, Object.assign({}, scope, { item })));
+        } else if (spec.field) {
+          mapped = list.map((item) => sfeResolvePath(item, spec.field));
+        } else {
+          mapped = list.slice();
+        }
+        if (spec.filterEmpty) {
+          mapped = mapped.filter((v) => v !== null && v !== undefined && v !== '');
+        }
+        return mapped;
+      }
+      if (op === 'any' || op === 'all') {
+        const raw = sfeResolvePath(scope, spec.from);
+        if (!Array.isArray(raw) || raw.length === 0) {
+          if (op === 'all' && spec.emptyValue !== undefined) return !!spec.emptyValue;
+          return false;
+        }
+        if (op === 'any') {
+          return spec.where
+            ? raw.some((item) => sfeEvalCondition(spec.where, Object.assign({}, scope, { item })))
+            : raw.some(sfeIsPresent);
+        }
+        return spec.where
+          ? raw.every((item) => sfeEvalCondition(spec.where, Object.assign({}, scope, { item })))
+          : raw.every(sfeIsPresent);
       }
       if (op === 'diff') {
         const l = Number(sfeResolvePath(scope, spec.leftPath)) || 0;
@@ -14153,9 +14481,131 @@
         .replace(/"/g, '&quot;');
     }
 
-    function sfeBadgeStyle(tone) {
+    const SFE_SPACE_TOKENS = {
+      none: '0',
+      xxs: '0.125rem',
+      '2xs': '0.125rem',
+      xs: '0.25rem',
+      sm: '0.5rem',
+      md: '0.75rem',
+      lg: '1rem',
+      xl: '1.5rem'
+    };
+
+    const SFE_GAP_TOKENS = {
+      none: '0px',
+      xs: '4px',
+      sm: '6px',
+      md: '10px',
+      lg: '16px'
+    };
+
+    const SFE_ALIGN_TOKENS = {
+      start: 'flex-start',
+      center: 'center',
+      end: 'flex-end',
+      between: 'space-between'
+    };
+
+    function sfeLookupSpaceToken(raw) {
+      if (typeof raw !== 'string') return null;
+      const key = raw.trim().toLowerCase();
+      return Object.prototype.hasOwnProperty.call(SFE_SPACE_TOKENS, key) ? SFE_SPACE_TOKENS[key] : null;
+    }
+
+    function sfeResolveBoxSpacingSpec(spec, propPrefix) {
+      const out = { top: null, right: null, bottom: null, left: null };
+      if (!spec) return out;
+      if (typeof spec === 'string') {
+        const tok = sfeLookupSpaceToken(spec);
+        if (tok !== null) {
+          out.top = tok;
+          out.right = tok;
+          out.bottom = tok;
+          out.left = tok;
+        }
+        return out;
+      }
+      if (typeof spec === 'object') {
+        const allTok = sfeLookupSpaceToken(spec[propPrefix]);
+        if (allTok !== null) {
+          out.top = allTok;
+          out.right = allTok;
+          out.bottom = allTok;
+          out.left = allTok;
+        }
+        const xTok = sfeLookupSpaceToken(spec.x ?? spec[`${propPrefix}X`]);
+        if (xTok !== null) {
+          out.left = xTok;
+          out.right = xTok;
+        }
+        const yTok = sfeLookupSpaceToken(spec.y ?? spec[`${propPrefix}Y`]);
+        if (yTok !== null) {
+          out.top = yTok;
+          out.bottom = yTok;
+        }
+        const topTok = sfeLookupSpaceToken(spec.top ?? spec[`${propPrefix}Top`]);
+        if (topTok !== null) out.top = topTok;
+        const rightTok = sfeLookupSpaceToken(spec.right ?? spec[`${propPrefix}Right`]);
+        if (rightTok !== null) out.right = rightTok;
+        const bottomTok = sfeLookupSpaceToken(spec.bottom ?? spec[`${propPrefix}Bottom`]);
+        if (bottomTok !== null) out.bottom = bottomTok;
+        const leftTok = sfeLookupSpaceToken(spec.left ?? spec[`${propPrefix}Left`]);
+        if (leftTok !== null) out.left = leftTok;
+      }
+      return out;
+    }
+
+    function sfeBuildBlockLayoutCss(block, bi, opts = {}) {
+      const parts = [];
+      const mSpec = sfeResolveBoxSpacingSpec(block.margin, 'margin');
+      const pSpec = sfeResolveBoxSpacingSpec(block.padding, 'padding');
+
+      const mTop = mSpec.top !== null ? mSpec.top : (block.dividerTop || bi > 0 ? '6px' : null);
+      if (mTop !== null) parts.push(`margin-top:${mTop};`);
+      if (mSpec.right !== null) parts.push(`margin-right:${mSpec.right};`);
+      if (mSpec.bottom !== null) parts.push(`margin-bottom:${mSpec.bottom};`);
+      if (mSpec.left !== null) parts.push(`margin-left:${mSpec.left};`);
+
+      const pTop = pSpec.top !== null ? pSpec.top : (block.dividerTop ? '6px' : opts.defaultPadY || null);
+      const pRight = pSpec.right !== null ? pSpec.right : opts.defaultPadX || null;
+      const pBottom = pSpec.bottom !== null ? pSpec.bottom : (block.dividerBottom ? '6px' : opts.defaultPadY || null);
+      const pLeft = pSpec.left !== null ? pSpec.left : opts.defaultPadX || null;
+
+      if (pTop !== null) parts.push(`padding-top:${pTop};`);
+      if (pRight !== null) parts.push(`padding-right:${pRight};`);
+      if (pBottom !== null) parts.push(`padding-bottom:${pBottom};`);
+      if (pLeft !== null) parts.push(`padding-left:${pLeft};`);
+
+      if (block.dividerTop) parts.push('border-top:1px solid var(--lwc-colorBorder, #dddbda);');
+      if (block.dividerBottom) parts.push('border-bottom:1px solid var(--lwc-colorBorder, #dddbda);');
+
+      if (opts.isFlex) {
+        parts.push('display:flex;');
+        parts.push(`flex-wrap:${block.wrap === false ? 'nowrap' : 'wrap'};`);
+        parts.push(`align-items:${opts.alignItems || 'center'};`);
+        if (typeof block.align === 'string') {
+          const alignCss = SFE_ALIGN_TOKENS[block.align.trim().toLowerCase()];
+          if (alignCss) parts.push(`justify-content:${alignCss};`);
+        }
+        const gapKey = typeof block.gap === 'string' ? block.gap.trim().toLowerCase() : '';
+        const gapCss = (gapKey && SFE_GAP_TOKENS[gapKey]) || opts.defaultGap || '6px';
+        parts.push(`gap:${gapCss};`);
+      }
+
+      return parts.join(' ');
+    }
+
+    function sfeBadgeStyle(tone, size = 'sm') {
       const c = getSldsToneColors(tone);
-      return `display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:15rem; font-size:0.75rem; font-weight:700; line-height:1.25; background:${c.bg}; color:${c.fg}; border:1px solid ${c.border};`;
+      const sz = typeof size === 'string' ? size.trim().toLowerCase() : 'sm';
+      const sizeCss =
+        sz === 'xs'
+          ? 'gap:3px; padding:1px 6px; font-size:11px; font-weight:700; line-height:1.2;'
+          : sz === 'md'
+          ? 'gap:5px; padding:3px 10px; font-size:0.8125rem; font-weight:700; line-height:1.3;'
+          : 'gap:4px; padding:2px 8px; font-size:0.75rem; font-weight:700; line-height:1.25;';
+      return `display:inline-flex; align-items:center; border-radius:15rem; ${sizeCss} background:${c.bg}; color:${c.fg}; border:1px solid ${c.border};`;
     }
 
     function sfeSmallTagHtml(tagText, tone) {
@@ -14342,33 +14792,36 @@
       return `<button type="button" class="sfe-mod-copy-btn" data-sfe-copy-text="${escapeModHtml(copyText)}"${copyHtmlAttr} data-sfe-copy-label="${escapeModHtml(label)}" title="${escapeModHtml(tooltip)}" style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:4px; font-size:0.72rem; font-weight:600; line-height:1.3; cursor:pointer; white-space:nowrap; ${toneStyle}"><span class="sfe-mod-copy-icon" aria-hidden="true">⧉</span><span class="sfe-mod-copy-text">${escapeModHtml(label)}</span></button>`;
     }
 
-    function renderSfeViewBlocks(plugin, targetId, data, error, mode, scopeKey) {
+    function sfeResolveViewBlocksForMount(plugin, mode, explicitViewName) {
       const viewCfg = plugin.view || {};
-      if (error) {
-        const prefix = viewCfg.errorPrefix || 'Plugin lookup failed:';
-        return `<div style="font-size:0.75rem; color:var(--lwc-colorTextError, #ea001e); font-weight:600;">${escapeModHtml(
-          prefix
-        )} ${escapeModHtml(error.message || String(error))}</div>`;
+      if (explicitViewName && Array.isArray(viewCfg[explicitViewName])) {
+        return viewCfg[explicitViewName];
       }
-      if (!data) {
-        if (mode === 'banner') return '';
-        const loadingText = viewCfg.loadingText || `Loading ${plugin.target?.headerTitle || plugin.name}…`;
-        return `<div style="font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">${escapeModHtml(loadingText)}</div>`;
+      if (mode === 'banner' || mode === 'recordBanner') {
+        return viewCfg.banner || viewCfg.recordBanner || null;
       }
+      if (mode === 'highlights' || mode === 'highlightsPanel') {
+        return viewCfg.highlights || viewCfg.highlightsPanel || viewCfg.hover || null;
+      }
+      if (mode === 'centerPane') {
+        return viewCfg.centerPane || viewCfg.highlights || viewCfg.hover || null;
+      }
+      if (mode === 'subheader') {
+        return viewCfg.subheader || viewCfg.banner || viewCfg.centerPane || viewCfg.highlights || viewCfg.hover || null;
+      }
+      if (mode === 'leftPane') {
+        return viewCfg.leftPane || viewCfg.rightPane || viewCfg.hover || null;
+      }
+      if (mode === 'rightPane') {
+        return viewCfg.rightPane || viewCfg.hover || null;
+      }
+      if (mode === 'hover' || mode === 'hoverPanel') {
+        return viewCfg.hover || viewCfg.hoverPanel || null;
+      }
+      return (mode && Array.isArray(viewCfg[mode]) ? viewCfg[mode] : null) || viewCfg.hover || null;
+    }
 
-      const blocks =
-        mode === 'banner'
-          ? viewCfg.banner
-          : mode === 'highlights'
-          ? viewCfg.highlights || viewCfg.hover
-          : mode === 'centerPane'
-          ? viewCfg.centerPane || viewCfg.highlights || viewCfg.hover
-          : mode === 'rightPane'
-          ? viewCfg.rightPane || viewCfg.hover
-          : viewCfg.hover;
-
-      if (!Array.isArray(blocks) || !blocks.length) return '';
-
+    function sfeBuildViewScope(plugin, targetId, data, mode) {
       const pageRecMatch = (location.pathname || '').match(/\/lightning\/r\/(?:[^/]+\/)?([a-zA-Z0-9]{15,18})(?:\/|$|\?)/i);
       const pageRecId = pageRecMatch ? pageRecMatch[1] : null;
       const isDifferentRecordPage = !!(
@@ -14385,8 +14838,8 @@
       const curUser = readSyncSfCurrentUser();
       ensureModCurrentUserLoaded();
 
-      const scope = Object.assign({}, data, {
-        $today: data.$today || getModLocalTodayIso(),
+      return Object.assign({}, data || {}, {
+        $today: (data && data.$today) || getModLocalTodayIso(),
         $nowTime: nowParts.time,
         $nowTime24: nowParts.time24,
         $nowDateTime: nowParts.dateTime,
@@ -14397,11 +14850,37 @@
         $mode: mode,
         $isDifferentRecordPage: isDifferentRecordPage,
         $targetId: targetId,
-        $targetName: (data._meta && data._meta.targetName) || targetId,
+        $targetName: (data && data._meta && data._meta.targetName) || targetId,
         $targetUrl: targetUrl,
         $cleanPageUrl: cleanPageUrl,
         $headerTitle: plugin.target?.headerTitle || plugin.target?.objectApiName || plugin.name
       });
+    }
+
+    function renderSfeViewBlocks(plugin, targetId, data, error, mode, scopeKey, viewOpts = null) {
+      const viewCfg = plugin.view || {};
+      const showLoading = viewOpts && typeof viewOpts.showLoading === 'boolean' ? viewOpts.showLoading : mode !== 'banner';
+      if (error) {
+        const prefix = viewCfg.errorPrefix || 'Plugin lookup failed:';
+        return `<div style="font-size:0.75rem; color:var(--lwc-colorTextError, #ea001e); font-weight:600;">${escapeModHtml(
+          prefix
+        )} ${escapeModHtml(error.message || String(error))}</div>`;
+      }
+      if (!data) {
+        if (!showLoading) return '';
+        const loadingText = viewCfg.loadingText || `Loading ${plugin.target?.headerTitle || plugin.name}…`;
+        return `<div style="font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">${escapeModHtml(loadingText)}</div>`;
+      }
+
+      const explicitViewName = viewOpts && viewOpts.viewName ? viewOpts.viewName : '';
+      const blocks = sfeResolveViewBlocksForMount(plugin, mode, explicitViewName);
+
+      if (!Array.isArray(blocks) || !blocks.length) return '';
+
+      const scope = (viewOpts && viewOpts.precomputedScope) || sfeBuildViewScope(plugin, targetId, data, mode);
+      if (viewOpts && viewOpts.when && !sfeEvalCondition(viewOpts.when, scope)) {
+        return '';
+      }
 
       // Pre-build named drawers so fieldGrid or metaRow blocks can embed their toggle buttons cleanly
       const drawerRegistry = new Map();
@@ -14419,13 +14898,8 @@
         if (!block || !block.type) continue;
         if (block.when && !sfeEvalCondition(block.when, scope)) continue;
 
-        const topDivider = block.dividerTop
-          ? 'margin-top:6px; padding-top:6px; border-top:1px solid var(--lwc-colorBorder, #dddbda);'
-          : bi > 0
-          ? 'margin-top:6px;'
-          : '';
-
         if (block.type === 'badgeRow') {
+          const rowSize = block.size || 'sm';
           const badges = (Array.isArray(block.badges) ? block.badges : [])
             .filter((b) => b && (!b.when || sfeEvalCondition(b.when, scope)))
             .map((b) => {
@@ -14434,11 +14908,16 @@
               const full = [icon, text].filter(Boolean).join(' ').trim();
               if (!full) return '';
               const tone = sfeResolveTone(b, scope, 'neutral');
-              return `<span style="${sfeBadgeStyle(tone)}">${escapeModHtml(full)}</span>`;
+              return `<span style="${sfeBadgeStyle(tone, b.size || rowSize)}">${escapeModHtml(full)}</span>`;
             })
             .filter(Boolean);
           if (badges.length) {
-            renderedBlocks.push(`<div style="${topDivider} display:flex; flex-wrap:wrap; align-items:center; gap:6px;">${badges.join('')}</div>`);
+            const layoutCss = sfeBuildBlockLayoutCss(block, bi, {
+              isFlex: true,
+              defaultGap: '6px',
+              alignItems: 'center'
+            });
+            renderedBlocks.push(`<div style="${layoutCss}">${badges.join('')}</div>`);
           }
           continue;
         }
@@ -14448,7 +14927,12 @@
             .map((a) => (a && (!a.type || a.type === 'copy') ? sfeCopyButtonHtml(a, scope) : ''))
             .filter(Boolean);
           if (btns.length) {
-            renderedBlocks.push(`<div style="${topDivider} display:flex; flex-wrap:wrap; align-items:center; gap:6px;">${btns.join('')}</div>`);
+            const layoutCss = sfeBuildBlockLayoutCss(block, bi, {
+              isFlex: true,
+              defaultGap: '6px',
+              alignItems: 'center'
+            });
+            renderedBlocks.push(`<div style="${layoutCss}">${btns.join('')}</div>`);
           }
           continue;
         }
@@ -14475,9 +14959,10 @@
                 : sfeInterpolate(item.badge.text || '', scope);
               const full = [icon, text].filter(Boolean).join(' ').trim();
               if (full) {
-                valueHtml = `<div><span style="${sfeBadgeStyle(sfeResolveTone(item.badge, scope, 'neutral'))}">${escapeModHtml(
-                  full
-                )}</span></div>`;
+                valueHtml = `<div><span style="${sfeBadgeStyle(
+                  sfeResolveTone(item.badge, scope, 'neutral'),
+                  item.badge.size || block.size || 'sm'
+                )}">${escapeModHtml(full)}</span></div>`;
               }
             } else if (item.link) {
               const recId = item.link.recordIdPath ? sfeResolvePath(scope, item.link.recordIdPath) : targetId;
@@ -14537,9 +15022,12 @@
                 valueHtml = `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">${valueHtml}${copyBtnHtml}</div>`;
               }
             }
-            const maxW = item.maxWidth ? `max-width:${escapeModHtml(item.maxWidth)};` : '';
+            const safeMaxW =
+              typeof item.maxWidth === 'string' && /^\d+(?:\.\d+)?(?:px|rem|em|%|ch)$/i.test(item.maxWidth.trim())
+                ? `max-width:${escapeModHtml(item.maxWidth.trim())};`
+                : '';
             cols.push(
-              `<div style="display:flex; flex-direction:column; gap:2px; ${maxW}">
+              `<div style="display:flex; flex-direction:column; gap:2px; ${safeMaxW}">
                  ${label ? `<span style="${labelStyle}">${escapeModHtml(label)}</span>` : ''}
                  ${valueHtml}
                </div>`
@@ -14547,10 +15035,13 @@
           }
 
           if (cols.length) {
-            const gap = mode === 'highlights' ? '0.75rem 1.5rem' : '0.5rem 1rem';
-            renderedBlocks.push(
-              `<div style="${topDivider} display:flex; flex-wrap:wrap; align-items:flex-start; gap:${gap};">${cols.join('')}</div>`
-            );
+            const defaultGridGap = mode === 'highlights' ? '0.75rem 1.5rem' : '0.5rem 1rem';
+            const layoutCss = sfeBuildBlockLayoutCss(block, bi, {
+              isFlex: true,
+              defaultGap: defaultGridGap,
+              alignItems: 'flex-start'
+            });
+            renderedBlocks.push(`<div style="${layoutCss}">${cols.join('')}</div>`);
           }
           continue;
         }
@@ -14589,10 +15080,13 @@
             }
           }
           if (parts.length) {
+            const layoutCss = sfeBuildBlockLayoutCss(block, bi, {
+              isFlex: true,
+              defaultGap: '6px',
+              alignItems: 'center'
+            });
             renderedBlocks.push(
-              `<div style="${topDivider} display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">${parts.join(
-                ''
-              )}</div>`
+              `<div style="${layoutCss} font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">${parts.join('')}</div>`
             );
           }
           continue;
@@ -14603,7 +15097,8 @@
           if (block.hideToggle) {
             if (built.drawerHtml) renderedBlocks.push(built.drawerHtml);
           } else {
-            renderedBlocks.push(`<div style="${topDivider}">${built.toggleHtml}${built.drawerHtml}</div>`);
+            const layoutCss = sfeBuildBlockLayoutCss(block, bi, { isFlex: false });
+            renderedBlocks.push(`<div style="${layoutCss}">${built.toggleHtml}${built.drawerHtml}</div>`);
           }
           continue;
         }
@@ -14615,6 +15110,7 @@
           const visible = items.slice(0, maxItems);
           if (!visible.length && !block.emptyText) continue;
 
+          const layoutCss = sfeBuildBlockLayoutCss(block, bi, { isFlex: false });
           const titleHtml = block.title
             ? `<div style="font-size:11px; font-weight:700; color:var(--lwc-colorTextLabel, #444444); margin-bottom:4px;">${escapeModHtml(
                 sfeInterpolate(block.title, scope)
@@ -14623,7 +15119,7 @@
 
           if (!visible.length) {
             renderedBlocks.push(
-              `<div style="${topDivider}">${titleHtml}<div style="font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">${escapeModHtml(
+              `<div style="${layoutCss}">${titleHtml}<div style="font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">${escapeModHtml(
                 sfeInterpolate(block.emptyText, scope)
               )}</div></div>`
             );
@@ -14631,7 +15127,8 @@
           }
 
           const itemCfg = block.item || {};
-          const rows = visible.map((el) => {
+          const rowGap = (typeof block.gap === 'string' && SFE_GAP_TOKENS[block.gap.trim().toLowerCase()]) || '5px';
+          const rows = visible.map((el, rIdx) => {
             const iscope = Object.assign({}, scope, { item: el });
             let tagHtml = '';
             if (itemCfg.tag) {
@@ -14669,7 +15166,7 @@
             }
 
             return `
-              <div style="display:flex; align-items:flex-start; gap:6px; margin-top:5px;">
+              <div style="display:flex; align-items:flex-start; gap:6px; margin-top:${rIdx === 0 && !block.title ? '0px' : rowGap};">
                 ${tagHtml ? `<div style="margin-top:1px;">${tagHtml}</div>` : ''}
                 <div style="min-width:0; flex:1; font-size:0.75rem; line-height:1.35; color:var(--lwc-colorTextDefault, #181818);">
                   <div>${titleNode}${
@@ -14684,7 +15181,7 @@
               </div>
             `;
           });
-          renderedBlocks.push(`<div style="${topDivider}">${titleHtml}${rows.join('')}</div>`);
+          renderedBlocks.push(`<div style="${layoutCss}">${titleHtml}${rows.join('')}</div>`);
           continue;
         }
 
@@ -14694,8 +15191,15 @@
           const title = sfeInterpolate(block.title || '', scope);
           const text = sfeInterpolate(block.text || '', scope);
           if (!title && !text) continue;
+          const layoutCss = sfeBuildBlockLayoutCss(block, bi, {
+            isFlex: true,
+            defaultGap: '8px',
+            alignItems: 'flex-start',
+            defaultPadX: '12px',
+            defaultPadY: '8px'
+          });
           renderedBlocks.push(
-            `<div style="${topDivider} display:flex; align-items:flex-start; gap:8px; padding:8px 12px; border-radius:var(--lwc-borderRadiusMedium, 0.25rem); background:${
+            `<div style="${layoutCss} border-radius:var(--lwc-borderRadiusMedium, 0.25rem); background:${
               c.bg
             }; color:${c.fg}; border:1px solid ${c.border}; font-size:0.8125rem; line-height:1.35;">
               ${icon ? `<span style="flex:0 0 auto; font-weight:700;">${escapeModHtml(icon)}</span>` : ''}
@@ -14756,6 +15260,33 @@
           btn.textContent = next ? 'Hide ▴' : 'Show ▾';
           const body = container.querySelector('.sfe-mod-inferred-body');
           if (body) body.style.display = next ? 'block' : 'none';
+        });
+      });
+
+      container.querySelectorAll('.sfe-mod-collapse-toggle').forEach((btn) => {
+        if (btn.dataset.sfeBound === '1') return;
+        btn.dataset.sfeBound = '1';
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const scopeKey = btn.dataset.sfeScope;
+          if (!scopeKey) return;
+          const defaultCollapsed = btn.dataset.sfeDefaultCollapsed === '1';
+          let nextExpanded;
+          if (defaultCollapsed) {
+            nextExpanded = !modExpandedScopes.has(scopeKey);
+            if (nextExpanded) modExpandedScopes.add(scopeKey);
+            else modExpandedScopes.delete(scopeKey);
+          } else {
+            const wasCollapsed = modCollapsedScopes.has(scopeKey);
+            nextExpanded = wasCollapsed;
+            if (nextExpanded) modCollapsedScopes.delete(scopeKey);
+            else modCollapsedScopes.add(scopeKey);
+          }
+          btn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+          btn.textContent = nextExpanded ? 'Hide ▴' : 'Show ▾';
+          const body = container.querySelector('.sfe-mod-collapsible-body');
+          if (body) body.style.display = nextExpanded ? 'block' : 'none';
         });
       });
 
@@ -14941,13 +15472,14 @@
           m.target.keyPrefix &&
           Array.isArray(m.data) &&
           m.view &&
-          typeof m.view === 'object'
+          typeof m.view === 'object' &&
+          Object.values(m.view).some((v) => Array.isArray(v) && v.length > 0)
       );
     }
 
-    const modMountedByUid = new Map(); // `${modId}:${uid}` -> Element
-    const modVisibleRightPaneCards = new Map(); // `${modId}:${contextId}` -> Element
-    const modVisibleCenterPaneStrips = new Map(); // `${modId}:${contextId}` -> Element
+    const modMountedByUid = new Map(); // `${mountKey}:${uid}` -> Element
+    const modVisibleMounts = new Map(); // `${mountKey}:${consoleScope}:${contextId}` -> Element
+    const modCollapsedScopes = new Set();
     let nextModMountUid = 1;
 
     function ensureModGlobalStyles() {
@@ -14977,19 +15509,19 @@
       }
     }
 
-    function trackModMountedElement(modId, hostKey, el) {
+    function trackModMountedElement(mountKey, hostKey, el) {
       const uid = getModHostUid(hostKey, true);
-      if (uid && el) modMountedByUid.set(`${modId}:${uid}`, el);
+      if (uid && el) modMountedByUid.set(`${mountKey}:${uid}`, el);
     }
 
-    function clearModMountedElement(modId, hostKey) {
+    function clearModMountedElement(mountKey, hostKey) {
       const uid = getModHostUid(hostKey, false);
-      if (uid) modMountedByUid.delete(`${modId}:${uid}`);
+      if (uid) modMountedByUid.delete(`${mountKey}:${uid}`);
     }
 
-    function findModMountedChild(modId, hostKey, container, className) {
+    function findModMountedChild(mountKey, hostKey, container, className) {
       const uid = getModHostUid(hostKey, false);
-      const tracked = uid ? modMountedByUid.get(`${modId}:${uid}`) : null;
+      const tracked = uid ? modMountedByUid.get(`${mountKey}:${uid}`) : null;
       const children = [];
       try {
         for (const n of container.childNodes || []) {
@@ -14997,8 +15529,8 @@
             n &&
             n.nodeType === 1 &&
             n.classList &&
-            n.classList.contains(className) &&
-            n.dataset.sfeModId === modId
+            (n.classList.contains(className) || n.classList.contains('sfe-mod-mount')) &&
+            n.dataset.sfeModId === mountKey
           ) {
             children.push(n);
           }
@@ -15006,13 +15538,13 @@
       } catch (_) {}
       if (!children.length && typeof container.querySelector === 'function') {
         try {
-          const q = container.querySelector(`.${className}[data-sfe-mod-id="${modId}"]`);
+          const q = container.querySelector(`[data-sfe-mod-id="${CSS && CSS.escape ? CSS.escape(mountKey) : mountKey}"]`);
           if (q) children.push(q);
         } catch (_) {}
       }
 
       let kept = null;
-      if (tracked && tracked.isConnected && tracked.classList && tracked.classList.contains(className)) {
+      if (tracked && tracked.isConnected && tracked.dataset && tracked.dataset.sfeModId === mountKey) {
         kept = tracked;
       } else if (children.length) {
         kept = children[0];
@@ -15023,23 +15555,84 @@
           try { extra.remove(); } catch (_) {}
         }
       }
-      if (kept) trackModMountedElement(modId, hostKey, kept);
+      if (kept) trackModMountedElement(mountKey, hostKey, kept);
       return kept;
     }
+
+    const ALL_MOD_MOUNT_SELECTOR =
+      '.sfe-mod-mount, .sfe-mod-hover-box, .sfe-mod-highlights-bar, .sfe-mod-banner, .sfe-mod-rightpane-card, .sfe-mod-leftpane-card, .sfe-mod-centerpane-strip, .sfe-mod-subheader-strip';
 
     function clearAllModInjectedNodes() {
       for (const el of modMountedByUid.values()) {
         try { if (el && el.remove) el.remove(); } catch (_) {}
       }
       modMountedByUid.clear();
-      modVisibleRightPaneCards.clear();
-      modVisibleCenterPaneStrips.clear();
+      modVisibleMounts.clear();
       forEachModRoot((root) => {
         if (!root.querySelectorAll) return;
-        root
-          .querySelectorAll('.sfe-mod-hover-box, .sfe-mod-highlights-bar, .sfe-mod-banner, .sfe-mod-rightpane-card, .sfe-mod-centerpane-strip')
-          .forEach((el) => el.remove());
+        root.querySelectorAll(ALL_MOD_MOUNT_SELECTOR).forEach((el) => el.remove());
       }, { includeInactiveTabs: true });
+    }
+
+    function pruneStaleModNodes(activeMountKeys) {
+      for (const [uidKey, el] of Array.from(modMountedByUid.entries())) {
+        const mKey = el && el.dataset ? el.dataset.sfeModId : '';
+        if (!el || !el.isConnected || (mKey && !activeMountKeys.has(mKey))) {
+          try { if (el && el.isConnected) el.remove(); } catch (_) {}
+          modMountedByUid.delete(uidKey);
+        }
+      }
+      for (const [visKey, el] of Array.from(modVisibleMounts.entries())) {
+        const mKey = el && el.dataset ? el.dataset.sfeModId : '';
+        if (!el || !isModElementVisiblyRendered(el) || (mKey && !activeMountKeys.has(mKey))) {
+          modVisibleMounts.delete(visKey);
+        }
+      }
+      forEachModRoot((root) => {
+        if (!root.querySelectorAll) return;
+        root.querySelectorAll(ALL_MOD_MOUNT_SELECTOR).forEach((el) => {
+          const mKey = el.dataset && el.dataset.sfeModId;
+          if (!mKey || !activeMountKeys.has(mKey)) {
+            try { el.remove(); } catch (_) {}
+          }
+        });
+      }, { includeInactiveTabs: true });
+    }
+
+    function isModElementInInactiveWorkspace(el) {
+      let cur = el;
+      for (let i = 0; cur && i < 32; i++) {
+        if (cur.nodeType === 1 && isInactiveModWorkspace(cur)) return true;
+        const rn = cur.getRootNode ? cur.getRootNode() : null;
+        cur = cur.parentElement || (rn && rn.host) || null;
+      }
+      return false;
+    }
+
+    function isModElementVisiblyRendered(el) {
+      if (!el || !el.isConnected) return false;
+      if (isModElementInInactiveWorkspace(el)) return false;
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      return !!(r && r.width > 0 && r.height > 0);
+    }
+
+    function getActiveConsoleScopeUid(el) {
+      let cur = el;
+      let workspaceEl = null;
+      for (let i = 0; cur && i < 32; i++) {
+        if (cur.nodeType === 1 && cur.classList) {
+          if (cur.tagName === 'SECTION' && cur.classList.contains('tabContent')) {
+            return getModHostUid(cur, true) || 'subtab';
+          }
+          if (!workspaceEl && cur.classList.contains('oneWorkspace')) {
+            workspaceEl = cur;
+          }
+        }
+        const rn = cur.getRootNode ? cur.getRootNode() : null;
+        cur = cur.parentElement || (rn && rn.host) || null;
+      }
+      if (workspaceEl) return getModHostUid(workspaceEl, true) || 'ws';
+      return 'std';
     }
 
     function extractAnyRecordIdFromText(str) {
@@ -15060,7 +15653,10 @@
     function readContextRecordIdByPrefix(el, prefix) {
       const pLower = String(prefix || '').toLowerCase();
       let cur = el;
-      for (let i = 0; cur && i < 12; i++) {
+      for (let i = 0; cur && i < 28; i++) {
+        if (cur.nodeType === 1 && isInactiveModWorkspace(cur)) {
+          return null;
+        }
         try {
           if (typeof cur.recordId === 'string') {
             const matched = extractModRecordIdByPrefix(cur.recordId, prefix);
@@ -15109,13 +15705,17 @@
       return null;
     }
 
-    async function resolveRightPaneTargetId(plugin, contextId, { force = false } = {}) {
-      const rpCfg = plugin.mounts && plugin.mounts.rightPane;
-      if (!rpCfg || rpCfg === true || !rpCfg.onObject) return contextId;
+    function sfeGetResolverCacheBucketKey(plugin, mountDesc) {
+      return `${plugin.id}:${mountDesc.resolverHash || mountDesc.mountKey}`;
+    }
+
+    async function resolveCrossObjectTargetId(plugin, mountDesc, contextId, { force = false } = {}) {
+      if (!mountDesc || !mountDesc.isCrossObject) return contextId;
       const keyPrefix = plugin.target.keyPrefix;
-      const cacheKey = `${plugin.id}:${contextId}`;
-      if (!modParentCaches.has(plugin.id)) modParentCaches.set(plugin.id, new Map());
-      const pMap = modParentCaches.get(plugin.id);
+      const bucketKey = sfeGetResolverCacheBucketKey(plugin, mountDesc);
+      const cacheKey = `${bucketKey}:${contextId}`;
+      if (!modParentCaches.has(bucketKey)) modParentCaches.set(bucketKey, new Map());
+      const pMap = modParentCaches.get(bucketKey);
       const cached = pMap.get(contextId);
       const ttl = cached && cached.targetId ? MOD_PARENT_TTL_MS : MOD_PARENT_NULL_TTL_MS;
       if (!force && cached && Date.now() - cached.cachedAt < ttl) {
@@ -15124,8 +15724,8 @@
       if (modParentInFlight.has(cacheKey)) return modParentInFlight.get(cacheKey);
 
       const p = (async () => {
-        const resolverSteps = Array.isArray(rpCfg.resolveTarget) ? rpCfg.resolveTarget : [];
-        const ctxObjName = rpCfg.onObject.objectApiName;
+        const resolverSteps = Array.isArray(mountDesc.resolveTarget) ? mountDesc.resolveTarget : [];
+        const ctxObjName = mountDesc.onObject.objectApiName;
         const stepRecords = {};
         const stepSourceRoots = {};
         let ctxRecFlat = null;
@@ -15154,12 +15754,13 @@
         };
 
         const isStepInferred = (rs) => {
+          if (rs && typeof rs.inferred === 'boolean') return rs.inferred;
+          if (mountDesc && typeof mountDesc.inferred === 'boolean') return mountDesc.inferred;
           if (rs && rs.confidence === 'high') return false;
           if (rs && rs.confidence === 'low') return true;
           return !!(rs && rs.type !== 'recordField');
         };
 
-        // Pre-collect all context-object fields needed by recordField / root followLookup steps
         const ctxFieldSet = new Set(['Id']);
         for (const rs of resolverSteps) {
           if (rs.type === 'recordField' && Array.isArray(rs.fields)) {
@@ -15270,27 +15871,912 @@
       return null;
     }
 
-    const RIGHT_PANE_SELECTOR =
-      'flexipage-record-home-scrollable-column.right-col, ' +
-      '[id^="rightColumn"], ' +
-      '.region-sidebar-right, ' +
-      'flexipage-record-home-template-desktop2 .sidebar, ' +
-      'flexipage-record-home-three-col-template-desktop2 .right-col';
+    // -------------------------------------------------------------------------
+    // Unified Declarative Mount Engine (Priority 1)
+    // -------------------------------------------------------------------------
+    const SFE_REGION_SELECTORS = {
+      leftPane:
+        'flexipage-record-home-scrollable-column.left-col, ' +
+        '[id^="leftColumn"], ' +
+        '.region-sidebar-left, ' +
+        'flexipage-record-home-three-col-template-desktop2 .left-col, ' +
+        'flexipage-record-home-pinned-left-sidebar-template-desktop2 .left-col',
+      centerPane:
+        'flexipage-record-home-scrollable-column.main-col, ' +
+        '[id^="mainColumn"], ' +
+        '.region-main, ' +
+        'flexipage-record-home-template-desktop2 .main, ' +
+        'flexipage-record-home-with-subheader-template-desktop2 .main, ' +
+        'flexipage-record-home-three-col-template-desktop2 .main-col',
+      rightPane:
+        'flexipage-record-home-scrollable-column.right-col, ' +
+        '[id^="rightColumn"], ' +
+        '.region-sidebar-right, ' +
+        'flexipage-record-home-template-desktop2 .sidebar, ' +
+        'flexipage-record-home-three-col-template-desktop2 .right-col',
+      subheader:
+        '.region-subheader, ' +
+        'flexipage-record-home-with-subheader-template-desktop2 [slot="subheader"], ' +
+        'flexipage-record-home-pinned-header-template-desktop2 [slot="header"]'
+    };
 
-    const CENTER_PANE_SELECTOR =
-      'flexipage-record-home-scrollable-column.main-col, ' +
-      '[id^="mainColumn"], ' +
-      '.region-main, ' +
-      'flexipage-record-home-template-desktop2 .main, ' +
-      'flexipage-record-home-with-subheader-template-desktop2 .main, ' +
-      'flexipage-record-home-three-col-template-desktop2 .main-col';
+    const SFE_REGION_DEFAULTS = {
+      leftPane: {
+        shortKey: 'lp',
+        mode: 'leftPane',
+        position: 'regionStart',
+        chrome: 'card',
+        legacyClass: 'sfe-mod-leftpane-card'
+      },
+      centerPane: {
+        shortKey: 'cp',
+        mode: 'centerPane',
+        position: 'sectionEnd',
+        sectionIndex: 0,
+        chrome: 'strip',
+        legacyClass: 'sfe-mod-centerpane-strip'
+      },
+      rightPane: {
+        shortKey: 'rp',
+        mode: 'rightPane',
+        position: 'regionStart',
+        chrome: 'card',
+        legacyClass: 'sfe-mod-rightpane-card'
+      },
+      subheader: {
+        shortKey: 'sh',
+        mode: 'subheader',
+        position: 'regionStart',
+        chrome: 'strip',
+        legacyClass: 'sfe-mod-subheader-strip'
+      },
+      highlightsPanel: {
+        shortKey: 'hl',
+        mode: 'highlights',
+        position: 'regionEnd',
+        chrome: 'cardFooter',
+        legacyClass: 'sfe-mod-highlights-bar'
+      },
+      recordBanner: {
+        shortKey: 'bn',
+        mode: 'banner',
+        position: 'regionStart',
+        chrome: 'strip',
+        legacyClass: 'sfe-mod-banner'
+      },
+      hoverPanel: {
+        shortKey: 'hv',
+        mode: 'hover',
+        position: 'regionEnd',
+        chrome: 'cardFooter',
+        legacyClass: 'sfe-mod-hover-box'
+      }
+    };
 
-    function runInspectorModOnRoot(plugin, root) {
+    const SFE_VALID_POSITIONS = new Set([
+      'regionStart',
+      'regionEnd',
+      'beforeSection',
+      'afterSection',
+      'sectionStart',
+      'sectionEnd'
+    ]);
+
+    const SFE_VALID_CHROMES = new Set(['card', 'strip', 'cardFooter', 'cardHeader', 'subtle']);
+
+    function sfeShortHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(36);
+    }
+
+    function sfeNormalizePosition(rawPos, fallbackPos) {
+      if (!rawPos || typeof rawPos !== 'string') return fallbackPos;
+      const p = rawPos.trim();
+      if (p === 'top') return 'regionStart';
+      if (p === 'bottom') return 'regionEnd';
+      if (p === 'bottomOfTopSection') return 'sectionEnd';
+      return SFE_VALID_POSITIONS.has(p) ? p : fallbackPos;
+    }
+
+    function sfeNormalizeSingleMount(plugin, region, rawCfg, mountKey) {
+      const def = SFE_REGION_DEFAULTS[region];
+      if (!def || !rawCfg) return null;
+      if (typeof rawCfg === 'object' && rawCfg.enabled === false) return null;
+      const cfg = typeof rawCfg === 'object' ? rawCfg : {};
+
+      const position = sfeNormalizePosition(cfg.position, def.position);
+      const rawFallback = typeof cfg.fallbackPosition === 'string' ? cfg.fallbackPosition.trim() : '';
+      const fallbackPosition =
+        rawFallback === 'regionEnd' || rawFallback === 'none' || rawFallback === 'regionStart'
+          ? rawFallback
+          : 'regionStart';
+      const rawChrome = typeof cfg.chrome === 'string' ? cfg.chrome.trim() : '';
+      const chrome = SFE_VALID_CHROMES.has(rawChrome) ? rawChrome : def.chrome;
+      const sectionIndex =
+        typeof cfg.sectionIndex === 'number' && Number.isInteger(cfg.sectionIndex)
+          ? cfg.sectionIndex
+          : def.sectionIndex !== undefined
+          ? def.sectionIndex
+          : 0;
+      const sectionMatch = cfg.sectionMatch && typeof cfg.sectionMatch === 'object' ? cfg.sectionMatch : null;
+      const showHeader = typeof cfg.showHeader === 'boolean' ? cfg.showHeader : chrome === 'card';
+      const collapsible = Boolean(cfg.collapsible);
+      const defaultCollapsed = Boolean(cfg.defaultCollapsed);
+      const spacing = cfg.spacing && typeof cfg.spacing === 'object' ? cfg.spacing : null;
+      const when = cfg.when || null;
+      const viewName = typeof cfg.view === 'string' ? cfg.view.trim() : '';
+      const onObject = cfg.onObject && typeof cfg.onObject === 'object' && cfg.onObject.keyPrefix ? cfg.onObject : null;
+      const resolveTarget = Array.isArray(cfg.resolveTarget) ? cfg.resolveTarget : [];
+      const isCrossObject = Boolean(onObject && onObject.keyPrefix);
+      const showLoading =
+        typeof cfg.showLoading === 'boolean'
+          ? cfg.showLoading
+          : region === 'hoverPanel' || (chrome === 'card' && !when);
+      const resolverHash = isCrossObject
+        ? sfeShortHash(JSON.stringify([onObject, resolveTarget, cfg.inferred]))
+        : '';
+      const configSig = sfeShortHash(
+        JSON.stringify([
+          region,
+          viewName,
+          position,
+          sectionIndex,
+          sectionMatch,
+          fallbackPosition,
+          chrome,
+          showHeader,
+          collapsible,
+          defaultCollapsed,
+          spacing,
+          when,
+          showLoading,
+          resolverHash
+        ])
+      );
+
+      return {
+        pluginId: plugin.id,
+        mountKey,
+        region,
+        mode: def.mode,
+        legacyClass: def.legacyClass,
+        viewName,
+        position,
+        sectionIndex,
+        sectionMatch,
+        fallbackPosition,
+        chrome,
+        showHeader,
+        collapsible,
+        defaultCollapsed,
+        spacing,
+        when,
+        onObject,
+        resolveTarget,
+        inferred: typeof cfg.inferred === 'boolean' ? cfg.inferred : undefined,
+        isCrossObject,
+        resolverHash,
+        showLoading,
+        configSig
+      };
+    }
+
+    function sfeNormalizePluginMounts(plugin) {
+      const mounts = (plugin && plugin.mounts && typeof plugin.mounts === 'object') ? plugin.mounts : {};
+      const out = [];
+      for (const region of [
+        'hoverPanel',
+        'recordBanner',
+        'highlightsPanel',
+        'subheader',
+        'leftPane',
+        'centerPane',
+        'rightPane'
+      ]) {
+        if (mounts[region]) {
+          const mKey = region === 'rightPane' ? plugin.id : `${plugin.id}:${SFE_REGION_DEFAULTS[region].shortKey}`;
+          const desc = sfeNormalizeSingleMount(plugin, region, mounts[region], mKey);
+          if (desc) out.push(desc);
+        }
+      }
+      if (Array.isArray(mounts.placements)) {
+        mounts.placements.forEach((pl, idx) => {
+          if (!pl || typeof pl !== 'object' || pl.enabled === false) return;
+          const region = String(pl.region || pl.mount || 'centerPane').trim();
+          if (!SFE_REGION_DEFAULTS[region]) return;
+          const plId = typeof pl.id === 'string' && pl.id.trim() ? pl.id.trim() : String(idx);
+          const desc = sfeNormalizeSingleMount(plugin, region, pl, `${plugin.id}:pl:${plId}`);
+          if (desc) out.push(desc);
+        });
+      }
+      return out;
+    }
+
+    function sfeCollectSectionTextAndTags(rootNode, maxDepth = 3) {
+      const tags = new Set();
+      const headerChunks = [];
+      const textChunks = [];
+      const HEADER_SEL = '.slds-card__header-title, .slds-page-header__title, h1, h2, h3, [role="heading"]';
+
+      const walk = (node, depth) => {
+        if (!node || depth > maxDepth) return;
+        if (node.nodeType === 1) {
+          if (node.classList && node.classList.contains('sfe-mod-mount')) return;
+          if (node.localName) tags.add(node.localName.toLowerCase());
+          try {
+            if (node.matches && node.matches(HEADER_SEL)) {
+              const t = (node.textContent || '').trim();
+              if (t) headerChunks.push(t);
+            }
+          } catch (_) {}
+          const sr = node.shadowRoot || node._sfShadowRoot;
+          if (sr) walk(sr, depth + 1);
+        }
+        for (let c = node.firstChild; c; c = c.nextSibling) {
+          if (c.nodeType === 3) {
+            const t = (c.nodeValue || '').trim();
+            if (t) textChunks.push(t);
+          } else if (c.nodeType === 1) {
+            walk(c, depth);
+          }
+        }
+      };
+
+      walk(rootNode, 0);
+      return {
+        tags,
+        headerText: headerChunks.join(' ').toLowerCase(),
+        fullText: textChunks.join(' ').toLowerCase()
+      };
+    }
+
+    function sfeHasActiveSectionMatchCriteria(matchCfg) {
+      if (!matchCfg || typeof matchCfg !== 'object') return false;
+      return Boolean(
+        (typeof matchCfg.tag === 'string' && matchCfg.tag.trim()) ||
+        (typeof matchCfg.componentId === 'string' && matchCfg.componentId.trim()) ||
+        (typeof matchCfg.headerContains === 'string' && matchCfg.headerContains.trim()) ||
+        (typeof matchCfg.textContains === 'string' && matchCfg.textContains.trim())
+      );
+    }
+
+    function sfeDoesSectionMatch(sec, matchCfg) {
+      const wantTag = typeof matchCfg.tag === 'string' ? matchCfg.tag.trim().toLowerCase() : '';
+      const wantCid = typeof matchCfg.componentId === 'string' ? matchCfg.componentId.trim().toLowerCase() : '';
+      const wantHdr = typeof matchCfg.headerContains === 'string' ? matchCfg.headerContains.trim().toLowerCase() : '';
+      const wantTxt = typeof matchCfg.textContains === 'string' ? matchCfg.textContains.trim().toLowerCase() : '';
+
+      if (wantCid) {
+        const directCid = (
+          (sec.getAttribute && (sec.getAttribute('data-component-id') || sec.getAttribute('data-target-selection-name'))) ||
+          ''
+        ).toLowerCase();
+        let cidHit = directCid === wantCid || (directCid && directCid.includes(wantCid));
+        if (!cidHit && sec.querySelector) {
+          const sub = sec.querySelector('[data-component-id], [data-target-selection-name]');
+          if (sub) {
+            const subCid = (sub.getAttribute('data-component-id') || sub.getAttribute('data-target-selection-name') || '').toLowerCase();
+            cidHit = subCid === wantCid || (subCid && subCid.includes(wantCid));
+          }
+        }
+        if (!cidHit) return false;
+      }
+
+      if (wantTag || wantHdr || wantTxt) {
+        const info = sfeCollectSectionTextAndTags(sec, 3);
+        if (wantTag && !info.tags.has(wantTag)) return false;
+        if (wantHdr && !info.headerText.includes(wantHdr)) return false;
+        if (wantTxt && !info.fullText.includes(wantTxt)) return false;
+      }
+
+      return true;
+    }
+
+    function sfeEnsureHighlightsAutoHeight(host, sr, container) {
+      if (host && sr && !host.hasAttribute('data-sfe-highlights-styled')) {
+        host.setAttribute('data-sfe-highlights-styled', '1');
+        const srStyle = document.createElement('style');
+        srStyle.className = 'sfe-highlights-shadow-style';
+        srStyle.textContent = `
+          .highlights.slds-page-header {
+            height: auto !important;
+            min-height: 51.5px !important;
+          }
+        `;
+        sr.appendChild(srStyle);
+      }
+      if (container && container.style && container.style.height !== 'auto') {
+        container.style.height = 'auto';
+      }
+    }
+
+    function sfeFindSectionCardSurface(sectionEl) {
+      if (!sectionEl || !sectionEl.querySelector) return null;
+      const direct = sectionEl.querySelector(
+        ':scope > .slds-card, :scope > article.slds-card, :scope > .highlights.slds-page-header'
+      );
+      if (direct) return direct;
+      for (const child of sectionEl.children || []) {
+        if (!child || (child.classList && child.classList.contains('sfe-mod-mount'))) continue;
+        if (child.localName === 'records-highlights2') {
+          const sr = child.shadowRoot || child._sfShadowRoot || child;
+          const hl = sr.querySelector && sr.querySelector('.highlights.slds-page-header');
+          if (hl) {
+            sfeEnsureHighlightsAutoHeight(child, sr, hl);
+            return hl;
+          }
+        }
+        const sr = child.shadowRoot || child._sfShadowRoot;
+        if (sr && sr.querySelector) {
+          const innerCard = sr.querySelector(':scope > .slds-card, :scope > article.slds-card');
+          if (innerCard) return innerCard;
+        }
+      }
+      return null;
+    }
+
+    function sfeCollectVisibleSections(regionCol, includeNestedFlexi = false) {
+      const allComps = Array.from(regionCol.querySelectorAll('flexipage-component2'));
+      const visibleComps = allComps.filter((comp) => {
+        if (comp.closest && comp.closest('.sfe-mod-mount')) return false;
+        if (!includeNestedFlexi) {
+          let p = comp.parentElement;
+          while (p && p !== regionCol) {
+            if (p.localName === 'flexipage-component2') return false;
+            p = p.parentElement;
+          }
+        }
+        const r = comp.getBoundingClientRect ? comp.getBoundingClientRect() : null;
+        return !!(r && r.width > 0 && r.height > 0);
+      });
+      if (visibleComps.length > 0) return visibleComps;
+
+      const directChildren = [];
+      for (const child of regionCol.children || []) {
+        if (!child || child.nodeType !== 1) continue;
+        if (
+          (child.classList && child.classList.contains('sfe-mod-mount')) ||
+          (child.dataset && child.dataset.sfeModId)
+        ) {
+          continue;
+        }
+        const r = child.getBoundingClientRect ? child.getBoundingClientRect() : null;
+        if (r && r.width > 0 && r.height > 0) directChildren.push(child);
+      }
+      return directChildren;
+    }
+
+    function sfeResolveRegionAnchor(regionCol, mountDesc) {
+      const pos = mountDesc.position;
+      if (pos === 'regionStart' || pos === 'regionEnd') {
+        return {
+          action: pos === 'regionStart' ? 'prepend' : 'append',
+          parent: regionCol,
+          refNode: null,
+          insideCard: false
+        };
+      }
+
+      const hasMatch = sfeHasActiveSectionMatchCriteria(mountDesc.sectionMatch);
+      let candidates = sfeCollectVisibleSections(regionCol, false);
+      let matchedSections = hasMatch
+        ? candidates.filter((sec) => sfeDoesSectionMatch(sec, mountDesc.sectionMatch))
+        : candidates;
+
+      if (hasMatch && !matchedSections.length) {
+        const deepCandidates = sfeCollectVisibleSections(regionCol, true);
+        matchedSections = deepCandidates.filter((sec) => sfeDoesSectionMatch(sec, mountDesc.sectionMatch));
+      }
+
+      let chosenSection = null;
+      if (matchedSections.length > 0) {
+        const rawIdx = hasMatch && typeof mountDesc.sectionIndex !== 'number' ? 0 : mountDesc.sectionIndex;
+        const normIdx = rawIdx < 0 ? matchedSections.length + rawIdx : rawIdx;
+        if (normIdx >= 0 && normIdx < matchedSections.length) {
+          chosenSection = matchedSections[normIdx];
+        }
+      }
+
+      if (!chosenSection) {
+        if (mountDesc.fallbackPosition === 'none') return null;
+        return {
+          action: mountDesc.fallbackPosition === 'regionEnd' ? 'append' : 'prepend',
+          parent: regionCol,
+          refNode: null,
+          insideCard: false
+        };
+      }
+
+      if (pos === 'beforeSection' || pos === 'afterSection') {
+        return {
+          action: pos === 'beforeSection' ? 'before' : 'after',
+          parent: chosenSection.parentElement || regionCol,
+          refNode: chosenSection,
+          insideCard: false
+        };
+      }
+
+      const cardSurface = sfeFindSectionCardSurface(chosenSection);
+      return {
+        action: pos === 'sectionStart' ? 'prepend' : 'append',
+        parent: cardSurface || chosenSection,
+        refNode: null,
+        insideCard: Boolean(cardSurface)
+      };
+    }
+
+    function sfePlaceMountedElement(el, anchor) {
+      if (!el || !anchor || !anchor.parent) return;
+      if (anchor.action === 'prepend') {
+        if (el.parentElement !== anchor.parent || anchor.parent.firstElementChild !== el) {
+          anchor.parent.prepend(el);
+        }
+      } else if (anchor.action === 'append') {
+        if (el.parentElement !== anchor.parent || anchor.parent.lastElementChild !== el) {
+          anchor.parent.appendChild(el);
+        }
+      } else if (anchor.action === 'before' && anchor.refNode) {
+        if (el.parentElement !== anchor.parent || el.nextElementSibling !== anchor.refNode) {
+          anchor.parent.insertBefore(el, anchor.refNode);
+        }
+      } else if (anchor.action === 'after' && anchor.refNode) {
+        if (el.parentElement !== anchor.parent || anchor.refNode.nextElementSibling !== el) {
+          anchor.parent.insertBefore(el, anchor.refNode.nextSibling);
+        }
+      }
+    }
+
+    function sfeBuildMountWrapperCss(mountDesc, anchor, isInferred) {
+      const chrome = mountDesc.chrome;
+      const pos = mountDesc.position;
+      const region = mountDesc.region;
+      const insideCard = Boolean(anchor && anchor.insideCard);
+
+      let mTop = '0';
+      let mRight = '0';
+      let mBottom = '0';
+      let mLeft = '0';
+
+      if (region === 'highlightsPanel') {
+        mTop = '0.5rem';
+      } else if (region === 'recordBanner') {
+        mBottom = '0.5rem';
+      } else if (chrome === 'card') {
+        if (pos === 'sectionEnd' || pos === 'afterSection') mTop = '0.5rem';
+        if (pos === 'regionStart' || pos === 'beforeSection' || pos === 'afterSection') mBottom = '0.75rem';
+      } else if (chrome === 'subtle') {
+        if (pos === 'sectionEnd' || pos === 'afterSection') mTop = '0.4rem';
+        if (pos === 'regionStart' || pos === 'beforeSection' || pos === 'afterSection') mBottom = '0.5rem';
+      } else if (chrome === 'cardFooter') {
+        mTop = insideCard ? '0.5rem' : '0.35rem';
+      } else if (chrome === 'cardHeader') {
+        mBottom = '0.5rem';
+      } else {
+        // strip
+        if (pos === 'regionStart' || pos === 'beforeSection') mBottom = '0.5rem';
+        else mTop = '0.35rem';
+      }
+
+      let pTop = '0';
+      let pRight = '0';
+      let pBottom = '0';
+      let pLeft = '0';
+      let surfaceCss = 'border:none; background:transparent; box-shadow:none;';
+
+      if (isInferred) {
+        pTop = '0.45rem';
+        pBottom = '0.45rem';
+        pLeft = '0.7rem';
+        pRight = '0.7rem';
+        surfaceCss =
+          'border-radius:var(--lwc-borderRadiusMedium, 0.25rem); border:1px dashed var(--lwc-colorBorder, #c9c7c5); background:var(--lwc-colorBackground, #f8f9fb); box-shadow:none;';
+      } else if (chrome === 'card') {
+        pTop = '0.75rem';
+        pBottom = '0.75rem';
+        pLeft = '1rem';
+        pRight = '1rem';
+        surfaceCss =
+          'border-radius:var(--lwc-borderRadiusMedium, 0.25rem); border:1px solid var(--lwc-cardColorBorder, var(--lwc-colorBorder, #dddbda)); background:var(--lwc-cardColorBackground, var(--lwc-colorBackgroundAlt, #ffffff)); box-shadow:var(--lwc-cardShadow, 0 2px 2px 0 rgba(0, 0, 0, 0.10));';
+      } else if (chrome === 'subtle') {
+        pTop = '0.5rem';
+        pBottom = '0.5rem';
+        pLeft = '0.75rem';
+        pRight = '0.75rem';
+        surfaceCss =
+          'border-radius:var(--lwc-borderRadiusMedium, 0.25rem); border:1px solid var(--lwc-colorBorder, #dddbda); background:var(--lwc-colorBackground, #f8f9fb); box-shadow:none;';
+      } else if (chrome === 'cardFooter') {
+        if (region === 'highlightsPanel') {
+          pTop = '0.625rem';
+        } else if (insideCard) {
+          pTop = '0.4rem';
+          pBottom = '0.4rem';
+          pLeft = '0.75rem';
+          pRight = '0.75rem';
+        } else {
+          pTop = '0.4rem';
+        }
+        surfaceCss = 'border-top:1px solid var(--lwc-colorBorder, #dddbda); background:transparent; box-shadow:none;';
+      } else if (chrome === 'cardHeader') {
+        if (insideCard) {
+          pTop = '0.4rem';
+          pBottom = '0.45rem';
+          pLeft = '0.75rem';
+          pRight = '0.75rem';
+        } else {
+          pBottom = '0.45rem';
+        }
+        surfaceCss = 'border-bottom:1px solid var(--lwc-colorBorder, #dddbda); background:transparent; box-shadow:none;';
+      }
+
+      if (mountDesc.spacing) {
+        const mSpec = sfeResolveBoxSpacingSpec(mountDesc.spacing, 'margin');
+        const pSpec = sfeResolveBoxSpacingSpec(mountDesc.spacing, 'padding');
+        if (mSpec.top !== null) mTop = mSpec.top;
+        if (mSpec.right !== null) mRight = mSpec.right;
+        if (mSpec.bottom !== null) mBottom = mSpec.bottom;
+        if (mSpec.left !== null) mLeft = mSpec.left;
+        if (pSpec.top !== null) pTop = pSpec.top;
+        if (pSpec.right !== null) pRight = pSpec.right;
+        if (pSpec.bottom !== null) pBottom = pSpec.bottom;
+        if (pSpec.left !== null) pLeft = pSpec.left;
+      }
+
+      return [
+        'display:block',
+        'width:100%',
+        'box-sizing:border-box',
+        'text-align:left',
+        `margin:${mTop} ${mRight} ${mBottom} ${mLeft}`,
+        `padding:${pTop} ${pRight} ${pBottom} ${pLeft}`,
+        surfaceCss
+      ].join('; ');
+    }
+
+    function sfeSanitizeIconColor(raw, fallback = '#0176d3') {
+      if (typeof raw !== 'string') return fallback;
+      const t = raw.trim();
+      return /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([^;{}()]+\)|var\(--[a-zA-Z0-9_-]+(?:,\s*#[0-9a-fA-F]{3,8})?\))$/.test(t)
+        ? t
+        : fallback;
+    }
+
+    function sfeSanitizeIconUrl(raw) {
+      if (typeof raw !== 'string') return '';
+      const t = raw.trim();
+      if (!t) return '';
+      if (t.startsWith('/') && !t.startsWith('//')) return t;
+      if (/^https:\/\//i.test(t)) return t;
+      return '';
+    }
+
+    function sfeRenderMountInnerHtml(plugin, mountDesc, contextId, resolvedTargetId, resolvedSourceLabel, resolvedIsInferred, tData, tErr, precomputedScope) {
+      const targetUrl = `/lightning/r/${plugin.target.objectApiName}/${resolvedTargetId}/view`;
+      const targetLabel = (tData && tData._meta && tData._meta.targetName) || resolvedTargetId;
+      const headerTitle = plugin.target.headerTitle || plugin.target.objectApiName;
+      const themeInfo = (mountDesc.chrome === 'card' || resolvedIsInferred || mountDesc.showHeader)
+        ? getModObjectThemeInfo(plugin.target.objectApiName)
+        : null;
+      const iconCfg = (plugin.target && plugin.target.icon) || {};
+      const iconBg = sfeSanitizeIconColor(
+        iconCfg.backgroundColor ||
+          (themeInfo && themeInfo.color ? `#${String(themeInfo.color).replace(/^#/, '')}` : '#0176d3')
+      );
+      const iconSvgPath = iconCfg.svgPath || SFE_DEFAULT_ICON_SVG;
+      const iconSvgViewBox = iconCfg.svgViewBox || '0 0 1000 1000';
+      const iconImgUrl = (!iconCfg.svgPath && sfeSanitizeIconUrl(iconCfg.iconUrl || (themeInfo && themeInfo.iconUrl))) || '';
+
+      const scopeKey = `${mountDesc.mode}:${mountDesc.mountKey}:${contextId}:${resolvedTargetId}`;
+      const bodyBlocksHtml = renderSfeViewBlocks(plugin, resolvedTargetId, tData, tErr, mountDesc.mode, scopeKey, {
+        viewName: mountDesc.viewName,
+        showLoading: mountDesc.showLoading,
+        when: mountDesc.when,
+        precomputedScope
+      });
+
+      if (!bodyBlocksHtml) {
+        return { html: '', iconBg, iconImgUrl, stateSig: 'empty' };
+      }
+
+      if (resolvedIsInferred) {
+        const inferredScopeKey = `inferred:${mountDesc.mountKey}:${contextId}:${resolvedTargetId}`;
+        const isInferredExpanded = modExpandedScopes.has(inferredScopeKey);
+        const smallIconHtml = iconImgUrl
+          ? `<img src="${escapeModHtml(iconImgUrl)}" alt="" style="width:13px; height:13px; display:block;">`
+          : `<svg viewBox="${escapeModHtml(iconSvgViewBox)}" width="13" height="13" fill="#ffffff" aria-hidden="true"><path d="${escapeModHtml(iconSvgPath)}"/></svg>`;
+        const ctxObjLabel = ((mountDesc.onObject && mountDesc.onObject.objectApiName) || 'record')
+          .replace(/__(?:c|r)$/i, '')
+          .replace(/_/g, ' ');
+        const targetObjLabel = ((plugin.target && plugin.target.objectApiName) || 'Record')
+          .replace(/__(?:c|r)$/i, '')
+          .replace(/_/g, ' ');
+        const srcText = resolvedSourceLabel ? ` (${resolvedSourceLabel})` : '';
+        const disclaimerText = `${targetObjLabel} not directly assigned on this ${ctxObjLabel}.`;
+
+        const html = `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <div style="display:flex; align-items:center; gap:0.4rem; min-width:0;">
+              <span style="flex:0 0 auto; width:18px; height:18px; opacity:0.72; border-radius:var(--lwc-borderRadiusSmall, 0.2rem); background:${escapeModHtml(
+                iconBg
+              )}; display:inline-flex; align-items:center; justify-content:center;">
+                ${smallIconHtml}
+              </span>
+              <div title="${escapeModHtml(disclaimerText)}" style="font-size:0.78rem; font-weight:600; line-height:1.3; color:var(--lwc-colorTextWeak, #5c5a58); min-width:0; word-break:break-word;">
+                <span>Possible ${escapeModHtml(headerTitle)}: </span>
+                <a class="sfe-mod-record-link" data-record-id="${escapeModHtml(resolvedTargetId)}" href="${escapeModHtml(
+                  targetUrl
+                )}" style="color:var(--lwc-colorTextLink, #0176d3); text-decoration:none; font-weight:600;">${escapeModHtml(
+                  targetLabel
+                )}</a><span style="font-weight:500; font-size:0.72rem; opacity:0.85;">${escapeModHtml(srcText)}</span>
+              </div>
+            </div>
+            <button type="button" class="sfe-mod-inferred-toggle" data-sfe-scope="${escapeModHtml(
+              inferredScopeKey
+            )}" aria-expanded="${isInferredExpanded ? 'true' : 'false'}" style="flex:0 0 auto; border:1px solid var(--lwc-colorBorder, #dddbda); background:var(--lwc-colorBackgroundAlt, #ffffff); color:var(--lwc-colorTextWeak, #5c5a58); border-radius:4px; padding:1px 6px; font-size:0.7rem; font-weight:600; cursor:pointer; white-space:nowrap;">${
+              isInferredExpanded ? 'Hide ▴' : 'Show ▾'
+            }</button>
+          </div>
+          <div class="sfe-mod-inferred-body" style="display:${isInferredExpanded ? 'block' : 'none'}; margin-top:0.5rem; padding-top:0.45rem; border-top:1px dashed var(--lwc-colorBorder, #dddbda);">
+            <div style="font-size:0.7rem; color:#7c4a03; background:#fcf3e0; border:1px solid #f3cf8a; border-radius:4px; padding:4px 7px; margin-bottom:0.5rem; line-height:1.35;">
+              ⚠ ${escapeModHtml(disclaimerText)}
+            </div>
+            ${bodyBlocksHtml}
+          </div>
+        `;
+        return { html, iconBg, iconImgUrl, stateSig: isInferredExpanded ? 'inf1' : 'inf0' };
+      }
+
+      if (!mountDesc.showHeader && !mountDesc.collapsible) {
+        return { html: bodyBlocksHtml, iconBg: '', iconImgUrl: '', stateSig: 'plain' };
+      }
+
+      const collapseScopeKey = `collapse:${mountDesc.mountKey}:${contextId}:${resolvedTargetId}`;
+      const isExpanded = mountDesc.collapsible
+        ? (mountDesc.defaultCollapsed ? modExpandedScopes.has(collapseScopeKey) : !modCollapsedScopes.has(collapseScopeKey))
+        : true;
+
+      const sourceTagHtml = resolvedSourceLabel
+        ? ` <span style="font-size:0.75rem; font-weight:500; color:var(--lwc-colorTextWeak, #706e6b);">(${escapeModHtml(
+            resolvedSourceLabel
+          )})</span>`
+        : '';
+
+      const headerLinkHtml = mountDesc.isCrossObject
+        ? `<span>${escapeModHtml(headerTitle)}: </span>
+           <a class="sfe-mod-record-link" data-record-id="${escapeModHtml(resolvedTargetId)}" href="${escapeModHtml(
+            targetUrl
+          )}" style="color:var(--lwc-colorTextLink, #0176d3); text-decoration:none; font-weight:700;">${escapeModHtml(
+            targetLabel
+          )}</a>${sourceTagHtml}`
+        : `<span>${escapeModHtml(headerTitle)}</span>`;
+
+      const showCardIcon = mountDesc.chrome === 'card';
+      const iconInnerHtml = iconImgUrl
+        ? `<img src="${escapeModHtml(iconImgUrl)}" alt="" style="width:18px; height:18px; display:block;">`
+        : `<svg viewBox="${escapeModHtml(iconSvgViewBox)}" width="18" height="18" fill="#ffffff" aria-hidden="true"><path d="${escapeModHtml(iconSvgPath)}"/></svg>`;
+      const iconBadgeHtml = showCardIcon
+        ? `<span style="flex:0 0 auto; width:24px; height:24px; border-radius:var(--lwc-borderRadiusMedium, 0.25rem); background:${escapeModHtml(
+            iconBg
+          )}; display:inline-flex; align-items:center; justify-content:center;">${iconInnerHtml}</span>`
+        : '';
+
+      const collapseBtnHtml = mountDesc.collapsible
+        ? `<button type="button" class="sfe-mod-collapse-toggle" data-sfe-scope="${escapeModHtml(
+            collapseScopeKey
+          )}" data-sfe-default-collapsed="${mountDesc.defaultCollapsed ? '1' : '0'}" aria-expanded="${
+            isExpanded ? 'true' : 'false'
+          }" style="flex:0 0 auto; border:1px solid var(--lwc-colorBorder, #dddbda); background:var(--lwc-colorBackgroundAlt, #ffffff); color:var(--lwc-colorTextWeak, #5c5a58); border-radius:4px; padding:1px 6px; font-size:0.7rem; font-weight:600; cursor:pointer; white-space:nowrap;">${
+            isExpanded ? 'Hide ▴' : 'Show ▾'
+          }</button>`
+        : '';
+
+      const headerFontSize = showCardIcon ? '0.875rem' : '0.8125rem';
+      const headerMarginBottom = isExpanded ? (showCardIcon ? '0.625rem' : '0.4rem') : '0';
+      const html = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:${headerMarginBottom};">
+          <div style="display:flex; align-items:center; gap:0.5rem; min-width:0;">
+            ${iconBadgeHtml}
+            <div style="font-size:${headerFontSize}; font-weight:700; line-height:1.3; color:var(--lwc-colorTextDefault, #181818); min-width:0; word-break:break-word;">
+              ${headerLinkHtml}
+            </div>
+          </div>
+          ${collapseBtnHtml}
+        </div>
+        <div class="sfe-mod-collapsible-body" style="display:${isExpanded ? 'block' : 'none'};">
+          ${bodyBlocksHtml}
+        </div>
+      `;
+      return { html, iconBg, iconImgUrl, stateSig: isExpanded ? 'hdr1' : 'hdr0' };
+    }
+
+    function sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey) {
+      if (existingEl) {
+        try { existingEl.remove(); } catch (_) {}
+      }
+      clearModMountedElement(mountDesc.mountKey, hostEl);
+      if (visKey && modVisibleMounts.get(visKey) === existingEl) {
+        modVisibleMounts.delete(visKey);
+      }
+    }
+
+    function sfeMountIntoResolvedContainer(plugin, mountDesc, hostEl, searchRootEl, anchorResolver) {
       const prefix = plugin.target.keyPrefix;
-      const mounts = plugin.mounts || {};
+      const contextPrefix = mountDesc.isCrossObject ? mountDesc.onObject.keyPrefix : prefix;
+      const existingEl = findModMountedChild(mountDesc.mountKey, hostEl, searchRootEl, mountDesc.legacyClass);
+
+      const contextId = readContextRecordIdByPrefix(hostEl, contextPrefix);
+      if (!contextId) {
+        sfeUnmountHostInstance(mountDesc, hostEl, existingEl, null);
+        return;
+      }
+
+      const consoleScope = getActiveConsoleScopeUid(hostEl);
+      const visKey = `${mountDesc.mountKey}:${consoleScope}:${contextId}`;
+      const prevVisible = modVisibleMounts.get(visKey);
+      if (
+        !existingEl &&
+        prevVisible &&
+        prevVisible !== existingEl &&
+        isModElementVisiblyRendered(prevVisible) &&
+        prevVisible.dataset.sfeContextId === contextId
+      ) {
+        return;
+      }
+
+      let resolvedTargetId = contextId;
+      let resolvedSourceLabel = null;
+      let resolvedIsInferred = false;
+
+      if (mountDesc.isCrossObject) {
+        const bucketKey = sfeGetResolverCacheBucketKey(plugin, mountDesc);
+        const pMap = modParentCaches.get(bucketKey);
+        const parentEntry = pMap ? pMap.get(contextId) : null;
+        const parentTtl = parentEntry && parentEntry.targetId ? MOD_PARENT_TTL_MS : MOD_PARENT_NULL_TTL_MS;
+        const isParentStale = !parentEntry || Date.now() - parentEntry.cachedAt >= parentTtl;
+
+        if (isParentStale) {
+          resolveCrossObjectTargetId(plugin, mountDesc, contextId, { force: true })
+            .then((tid) => {
+              if (tid) fetchModTargetData(plugin, tid).catch(() => {});
+              scheduleModDomScan(30);
+            })
+            .catch(() => {});
+        }
+
+        if (parentEntry && !parentEntry.targetId) {
+          sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey);
+          return;
+        }
+
+        if (!parentEntry) {
+          if (!mountDesc.showLoading) {
+            sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey);
+            return;
+          }
+          const anchor = anchorResolver();
+          if (!anchor) {
+            sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey);
+            return;
+          }
+          let loadingEl = existingEl;
+          if (!loadingEl) {
+            loadingEl = document.createElement('div');
+            trackModMountedElement(mountDesc.mountKey, hostEl, loadingEl);
+          }
+          loadingEl.className = `sfe-mod-mount ${mountDesc.legacyClass}${mountDesc.chrome === 'card' ? ' slds-card' : ''}`;
+          loadingEl.dataset.sfeModId = mountDesc.mountKey;
+          loadingEl.dataset.sfePluginId = plugin.id;
+          loadingEl.dataset.sfeContextId = contextId;
+          loadingEl.style.cssText = sfeBuildMountWrapperCss(mountDesc, anchor, false);
+          sfePlaceMountedElement(loadingEl, anchor);
+          modVisibleMounts.set(visKey, loadingEl);
+          const checkStamp = `checking|${contextId}|${mountDesc.configSig}`;
+          if (loadingEl.dataset.sfeStamp !== checkStamp) {
+            loadingEl.dataset.sfeStamp = checkStamp;
+            loadingEl.innerHTML = `<div style="font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">Checking associated ${escapeModHtml(
+              plugin.target.headerTitle || plugin.target.objectApiName
+            )}…</div>`;
+          }
+          return;
+        }
+
+        resolvedTargetId = parentEntry.targetId;
+        resolvedSourceLabel = parentEntry.sourceLabel || null;
+        resolvedIsInferred = Boolean(parentEntry.isInferred);
+      }
+
+      const tData = getCachedModTarget(plugin.id, resolvedTargetId);
+      const tErr = getModError(`${plugin.id}:${resolvedTargetId}`);
+      if (!tData && !tErr) {
+        fetchModTargetData(plugin, resolvedTargetId).catch(() => {});
+        if (!mountDesc.showLoading) {
+          sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey);
+          return;
+        }
+      }
+
+      const precomputedScope = tData ? sfeBuildViewScope(plugin, resolvedTargetId, tData, mountDesc.mode) : null;
+      if (tData && mountDesc.when && !sfeEvalCondition(mountDesc.when, precomputedScope)) {
+        sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey);
+        return;
+      }
+
+      const anchor = anchorResolver();
+      if (!anchor) {
+        sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey);
+        return;
+      }
+
+      const rendered = sfeRenderMountInnerHtml(
+        plugin,
+        mountDesc,
+        contextId,
+        resolvedTargetId,
+        resolvedSourceLabel,
+        resolvedIsInferred,
+        tData,
+        tErr,
+        precomputedScope
+      );
+
+      if (!rendered.html) {
+        sfeUnmountHostInstance(mountDesc, hostEl, existingEl, visKey);
+        return;
+      }
+
+      let wrapper = existingEl;
+      if (!wrapper) {
+        wrapper = document.createElement('div');
+        trackModMountedElement(mountDesc.mountKey, hostEl, wrapper);
+      }
+
+      const wantClassName = `sfe-mod-mount ${mountDesc.legacyClass}${
+        mountDesc.chrome === 'card' && !resolvedIsInferred ? ' slds-card' : ''
+      }`;
+      if (wrapper.className !== wantClassName) wrapper.className = wantClassName;
+      wrapper.dataset.sfeModId = mountDesc.mountKey;
+      wrapper.dataset.sfePluginId = plugin.id;
+      wrapper.dataset.sfeContextId = contextId;
+
+      const wrapperCss = sfeBuildMountWrapperCss(mountDesc, anchor, resolvedIsInferred);
+      const stamp = `${mountDesc.configSig}|${anchor.insideCard ? 'in1' : 'in0'}|${contextId}|${resolvedTargetId}|${
+        resolvedSourceLabel || ''
+      }|${rendered.stateSig}|${tData && tData._meta ? tData._meta.cachedAt : ''}|${tErr ? tErr.message : ''}|${
+        rendered.iconBg
+      }|${rendered.iconImgUrl}`;
+
+      sfePlaceMountedElement(wrapper, anchor);
+      modVisibleMounts.set(visKey, wrapper);
+
+      if (wrapper.dataset.sfeStamp !== stamp) {
+        wrapper.dataset.sfeStamp = stamp;
+        wrapper.style.cssText = wrapperCss;
+        wrapper.innerHTML = rendered.html;
+        bindModContainerEvents(wrapper);
+      }
+    }
+
+    function sfeFilterInnermostVisibleContainers(nodeList) {
+      const visible = [];
+      for (const el of nodeList) {
+        if (!el || isModElementInInactiveWorkspace(el)) continue;
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (r && r.width > 0 && r.height > 0) visible.push(el);
+      }
+      if (visible.length <= 1) return visible;
+      return visible.filter((el) => !visible.some((other) => other !== el && el.contains(other)));
+    }
+
+    function runInspectorModOnRoot(plugin, root, normalizedMounts) {
+      if (!root || !root.querySelectorAll) return;
+      const prefix = plugin.target.keyPrefix;
+      const mountList = normalizedMounts || sfeNormalizePluginMounts(plugin);
 
       // 1. Prefetch hover links when hoverPanel is enabled
-      if (mounts.hoverPanel && root.querySelectorAll) {
+      if (mountList.some((m) => m.region === 'hoverPanel')) {
         const links = root.querySelectorAll(`a[href*="${prefix}"]`);
         for (const a of links) {
           const tid = extractModRecordIdByPrefix(a.getAttribute('href'), prefix);
@@ -15300,430 +16786,55 @@
         }
       }
 
-      // 2. Highlights Panel & Record Banner
-      const wantsHighlights = !!mounts.highlightsPanel;
-      const wantsBanner = !!mounts.recordBanner;
-      if ((wantsHighlights || wantsBanner) && root.querySelectorAll) {
+      // 2. Highlights Panel & Record Banner mounts inside records-highlights2
+      const hlMounts = mountList.filter((m) => m.region === 'highlightsPanel' || m.region === 'recordBanner');
+      if (hlMounts.length > 0) {
         const highlights = root.querySelectorAll('records-highlights2');
         for (const host of highlights) {
+          if (isModElementInInactiveWorkspace(host)) continue;
           const rect = host.getBoundingClientRect();
-          if (!rect || rect.width <= 0 || rect.height <= 0 || rect.top < 0 || rect.top > 280) continue;
+          if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
           const sr =
             host.shadowRoot ||
             host._sfShadowRoot ||
             (host.querySelector('.highlights.slds-page-header') ? host : null);
           const container = sr ? sr.querySelector('.highlights.slds-page-header') : null;
-          const existingBar = container ? findModMountedChild(`${plugin.id}:hl`, host, container, 'sfe-mod-highlights-bar') : null;
-          const existingBanner = container ? findModMountedChild(`${plugin.id}:bn`, host, container, 'sfe-mod-banner') : null;
-
-          const tid = readContextRecordIdByPrefix(host, prefix);
-          if (!tid) {
-            if (existingBar) existingBar.remove();
-            if (existingBanner) existingBanner.remove();
-            clearModMountedElement(`${plugin.id}:hl`, host);
-            clearModMountedElement(`${plugin.id}:bn`, host);
-            continue;
-          }
-
           if (!sr || !container) continue;
 
-          const cached = getCachedModTarget(plugin.id, tid);
-          const err = getModError(`${plugin.id}:${tid}`);
-          if (!cached && !err) {
-            fetchModTargetData(plugin, tid).catch(() => {});
-            continue;
-          }
-
-          if (!host.hasAttribute('data-sfe-highlights-styled')) {
-            host.setAttribute('data-sfe-highlights-styled', '1');
-            const srStyle = document.createElement('style');
-            srStyle.className = 'sfe-highlights-shadow-style';
-            srStyle.textContent = `
-              .highlights.slds-page-header {
-                height: auto !important;
-                min-height: 51.5px !important;
-              }
-            `;
-            sr.appendChild(srStyle);
-          }
-          if (container.style.height !== 'auto') container.style.height = 'auto';
-
-          const stamp = `${tid}|${cached && cached._meta ? cached._meta.cachedAt : ''}|${err ? err.message : ''}`;
-
-          if (wantsBanner) {
-            const bannerHtml = renderSfeViewBlocks(plugin, tid, cached, err, 'banner', `banner:${plugin.id}:${tid}`);
-            if (!bannerHtml) {
-              if (existingBanner) existingBanner.remove();
-              clearModMountedElement(`${plugin.id}:bn`, host);
-            } else {
-              let banner = existingBanner;
-              if (!banner) {
-                banner = document.createElement('div');
-                banner.className = 'sfe-mod-banner';
-                banner.dataset.sfeModId = `${plugin.id}:bn`;
-                banner.style.cssText = 'margin-bottom:0.5rem; width:100%;';
-                trackModMountedElement(`${plugin.id}:bn`, host, banner);
-                container.prepend(banner);
-              }
-              if (banner.dataset.sfeStamp !== stamp) {
-                banner.dataset.sfeStamp = stamp;
-                banner.innerHTML = bannerHtml;
-                bindModContainerEvents(banner);
-              }
-            }
-          }
-
-          if (wantsHighlights) {
-            const hlHtml = renderSfeViewBlocks(plugin, tid, cached, err, 'highlights', `highlights:${plugin.id}:${tid}`);
-            if (!hlHtml) {
-              if (existingBar) existingBar.remove();
-              clearModMountedElement(`${plugin.id}:hl`, host);
-            } else {
-              let bar = existingBar;
-              if (!bar) {
-                bar = document.createElement('div');
-                bar.className = 'sfe-mod-highlights-bar';
-                bar.dataset.sfeModId = `${plugin.id}:hl`;
-                bar.style.cssText =
-                  'margin-top:0.5rem; padding-top:0.625rem; border-top:1px solid var(--lwc-colorBorder, #dddbda); width:100%;';
-                trackModMountedElement(`${plugin.id}:hl`, host, bar);
-                container.appendChild(bar);
-              }
-              if (bar.dataset.sfeStamp !== stamp) {
-                bar.dataset.sfeStamp = stamp;
-                bar.innerHTML = hlHtml;
-                bindModContainerEvents(bar);
-              }
-            }
+          for (const mDesc of hlMounts) {
+            sfeMountIntoResolvedContainer(plugin, mDesc, host, container, () => {
+              sfeEnsureHighlightsAutoHeight(host, sr, container);
+              return {
+                action: mDesc.region === 'recordBanner' || mDesc.position === 'regionStart' ? 'prepend' : 'append',
+                parent: container,
+                refNode: null,
+                insideCard: false
+              };
+            });
           }
         }
       }
 
-      // 2b. Center Pane / Main Column (compact frameless indicator strip at bottom of topmost section)
-      const cpCfg = mounts.centerPane;
-      const cpEnabled = cpCfg === true || (cpCfg && cpCfg.enabled);
-      if (cpEnabled && root.querySelectorAll) {
-        const cpKey = `${plugin.id}:cp`;
-        const cpPosition = (cpCfg && typeof cpCfg === 'object' && cpCfg.position) || 'bottomOfTopSection';
-        const centerCols = root.querySelectorAll(CENTER_PANE_SELECTOR);
-        for (const centerCol of centerCols) {
-          const rect = centerCol.getBoundingClientRect();
-          if (!rect || rect.width <= 0 || rect.height <= 0) continue;
-          const existingStrip =
-            findModMountedChild(cpKey, centerCol, centerCol, 'sfe-mod-centerpane-strip') ||
-            centerCol.querySelector(`.sfe-mod-centerpane-strip[data-sfe-mod-id="${cpKey}"]`);
-          const tid = readContextRecordIdByPrefix(centerCol, prefix);
-          if (!tid) {
-            if (existingStrip) existingStrip.remove();
-            clearModMountedElement(cpKey, centerCol);
-            continue;
+      // 3. Unified Region Mounts (leftPane, centerPane, rightPane, subheader)
+      for (const region of ['subheader', 'leftPane', 'centerPane', 'rightPane']) {
+        const regionMounts = mountList.filter((m) => m.region === region);
+        if (!regionMounts.length) continue;
+        const selector = SFE_REGION_SELECTORS[region];
+        const cols = sfeFilterInnermostVisibleContainers(root.querySelectorAll(selector));
+        for (const regionCol of cols) {
+          for (const mDesc of regionMounts) {
+            sfeMountIntoResolvedContainer(plugin, mDesc, regionCol, regionCol, () =>
+              sfeResolveRegionAnchor(regionCol, mDesc)
+            );
           }
-
-          const visKey = `${cpKey}:${tid}`;
-          const prevGlobal = modVisibleCenterPaneStrips.get(visKey);
-          const prevRect = prevGlobal && prevGlobal.isConnected ? prevGlobal.getBoundingClientRect() : null;
-          if (!existingStrip && prevRect && prevRect.width > 0 && prevRect.height > 0) continue;
-
-          const cached = getCachedModTarget(plugin.id, tid);
-          const err = getModError(`${plugin.id}:${tid}`);
-          if (!cached && !err) {
-            fetchModTargetData(plugin, tid).catch(() => {});
-            continue;
-          }
-
-          const cpHtml = renderSfeViewBlocks(plugin, tid, cached, err, 'centerPane', `centerpane:${plugin.id}:${tid}`);
-          if (!cpHtml) {
-            if (existingStrip) existingStrip.remove();
-            clearModMountedElement(cpKey, centerCol);
-            if (modVisibleCenterPaneStrips.get(visKey) === existingStrip) modVisibleCenterPaneStrips.delete(visKey);
-            continue;
-          }
-
-          // Resolve target mount container: bottom of the topmost visible section (default) or top of center column
-          let mountHost = centerCol;
-          let insideCard = false;
-          if (cpPosition !== 'top') {
-            let topSection = null;
-            const comps = centerCol.querySelectorAll('flexipage-component2');
-            for (const comp of comps) {
-              const r = comp.getBoundingClientRect();
-              if (r && r.width > 0 && r.height > 0) {
-                topSection = comp;
-                break;
-              }
-            }
-            if (!topSection) {
-              for (const child of centerCol.children || []) {
-                if (child.classList && child.classList.contains('sfe-mod-centerpane-strip')) continue;
-                const r = child.getBoundingClientRect();
-                if (r && r.width > 0 && r.height > 0) {
-                  topSection = child;
-                  break;
-                }
-              }
-            }
-            if (topSection) {
-              const directCard = topSection.querySelector(
-                ':scope > .slds-card, :scope > article.slds-card, :scope > .highlights.slds-page-header'
-              );
-              if (directCard) {
-                mountHost = directCard;
-                insideCard = true;
-              } else {
-                mountHost = topSection;
-              }
-            }
-          }
-
-          let strip = existingStrip;
-          if (!strip) {
-            strip = document.createElement('div');
-            strip.className = 'sfe-mod-centerpane-strip';
-            strip.dataset.sfeModId = cpKey;
-            trackModMountedElement(cpKey, centerCol, strip);
-            modVisibleCenterPaneStrips.set(visKey, strip);
-          }
-
-          strip.style.cssText = insideCard
-            ? 'display:block; margin-top:0.35rem; padding:0.4rem 0.75rem; border-top:1px solid var(--lwc-colorBorder, #dddbda); width:100%; box-sizing:border-box;'
-            : cpPosition === 'top'
-            ? 'display:block; margin:0 0 0.5rem 0; width:100%; box-sizing:border-box;'
-            : 'display:block; margin:0.35rem 0 0 0; width:100%; box-sizing:border-box;';
-
-          if (cpPosition === 'top') {
-            if (strip.parentElement !== centerCol || centerCol.firstElementChild !== strip) {
-              centerCol.prepend(strip);
-            }
-          } else if (strip.parentElement !== mountHost || mountHost.lastElementChild !== strip) {
-            mountHost.appendChild(strip);
-          }
-
-          const stamp = `${tid}|${cached && cached._meta ? cached._meta.cachedAt : ''}|${err ? err.message : ''}`;
-          if (strip.dataset.sfeStamp !== stamp) {
-            strip.dataset.sfeStamp = stamp;
-            strip.innerHTML = cpHtml;
-            bindModContainerEvents(strip);
-          }
-        }
-      }
-
-      // 3. Right Pane / Record Sidebar (target object itself OR cross-object via resolveTarget)
-      const rpCfg = mounts.rightPane;
-      const rpEnabled = rpCfg === true || (rpCfg && rpCfg.enabled);
-      if (rpEnabled && root.querySelectorAll) {
-        const isCrossObject = !!(rpCfg && typeof rpCfg === 'object' && rpCfg.onObject && rpCfg.onObject.keyPrefix);
-        const contextPrefix = isCrossObject ? rpCfg.onObject.keyPrefix : prefix;
-        const rightCols = root.querySelectorAll(RIGHT_PANE_SELECTOR);
-
-        for (const rightCol of rightCols) {
-          const rect = rightCol.getBoundingClientRect();
-          if (!rect || rect.width <= 0 || rect.height <= 0) continue;
-          const existingCard =
-            findModMountedChild(plugin.id, rightCol, rightCol, 'sfe-mod-rightpane-card') ||
-            rightCol.querySelector(`.sfe-mod-rightpane-card[data-sfe-mod-id="${plugin.id}"]`);
-          const mountAttr = `data-sfe-mounted-${plugin.id}`;
-          const contextId = readContextRecordIdByPrefix(rightCol, contextPrefix);
-          if (!contextId) {
-            if (existingCard) existingCard.remove();
-            clearModMountedElement(plugin.id, rightCol);
-            rightCol.removeAttribute(mountAttr);
-            continue;
-          }
-
-          const visKey = `${plugin.id}:${contextId}`;
-          const prevGlobal = modVisibleRightPaneCards.get(visKey);
-          if (!existingCard && prevGlobal && prevGlobal.isConnected) continue;
-
-          let resolvedTargetId = contextId;
-          let resolvedSourceLabel = null;
-          let resolvedIsInferred = false;
-          if (isCrossObject) {
-            const pMap = modParentCaches.get(plugin.id);
-            const parentEntry = pMap ? pMap.get(contextId) : null;
-            const parentTtl = parentEntry && parentEntry.targetId ? MOD_PARENT_TTL_MS : MOD_PARENT_NULL_TTL_MS;
-            const isParentStale = !parentEntry || Date.now() - parentEntry.cachedAt >= parentTtl;
-
-            if (isParentStale) {
-              resolveRightPaneTargetId(plugin, contextId, { force: true })
-                .then((tid) => {
-                  if (tid) fetchModTargetData(plugin, tid).catch(() => {});
-                  scheduleModDomScan(30);
-                })
-                .catch(() => {});
-            }
-
-            if (parentEntry && !parentEntry.targetId) {
-              if (existingCard) existingCard.remove();
-              clearModMountedElement(plugin.id, rightCol);
-              rightCol.removeAttribute(mountAttr);
-              if (modVisibleRightPaneCards.get(visKey) === existingCard) modVisibleRightPaneCards.delete(visKey);
-              continue;
-            }
-
-            if (!parentEntry) {
-              let card = existingCard;
-              if (!card) {
-                card = createRightPaneCardEl(plugin, rightCol, mountAttr, contextId, visKey);
-              }
-              card.style.display = 'block';
-              card.innerHTML = `<div style="font-size:0.75rem; color:var(--lwc-colorTextWeak, #706e6b);">Checking associated ${escapeModHtml(
-                plugin.target.headerTitle || plugin.target.objectApiName
-              )}…</div>`;
-              continue;
-            }
-            resolvedTargetId = parentEntry.targetId;
-            resolvedSourceLabel = parentEntry.sourceLabel || null;
-            resolvedIsInferred = !!parentEntry.isInferred;
-          }
-
-          let card = existingCard;
-          if (!card) {
-            card = createRightPaneCardEl(plugin, rightCol, mountAttr, contextId, visKey);
-          }
-
-          card.style.display = 'block';
-          const tData = getCachedModTarget(plugin.id, resolvedTargetId);
-          const tErr = getModError(`${plugin.id}:${resolvedTargetId}`);
-          if (!tData && !tErr) {
-            fetchModTargetData(plugin, resolvedTargetId).catch(() => {});
-          }
-
-          const targetUrl = `/lightning/r/${plugin.target.objectApiName}/${resolvedTargetId}/view`;
-          const targetLabel = (tData && tData._meta && tData._meta.targetName) || resolvedTargetId;
-          const headerTitle = plugin.target.headerTitle || plugin.target.objectApiName;
-          const themeInfo = getModObjectThemeInfo(plugin.target.objectApiName);
-          const iconCfg = (plugin.target && plugin.target.icon) || {};
-          const iconBg =
-            iconCfg.backgroundColor ||
-            (themeInfo && themeInfo.color ? `#${String(themeInfo.color).replace(/^#/, '')}` : '#0176d3');
-          const iconSvgPath = iconCfg.svgPath || SFE_DEFAULT_ICON_SVG;
-          const iconSvgViewBox = iconCfg.svgViewBox || '0 0 1000 1000';
-          const iconImgUrl = (!iconCfg.svgPath && (iconCfg.iconUrl || (themeInfo && themeInfo.iconUrl))) || '';
-          const iconInnerHtml = iconImgUrl
-            ? `<img src="${escapeModHtml(iconImgUrl)}" alt="" style="width:18px; height:18px; display:block;">`
-            : `<svg viewBox="${escapeModHtml(iconSvgViewBox)}" width="18" height="18" fill="#ffffff" aria-hidden="true"><path d="${escapeModHtml(iconSvgPath)}"/></svg>`;
-
-          const inferredScopeKey = `inferred:${plugin.id}:${contextId}:${resolvedTargetId}`;
-          const isInferredExpanded = resolvedIsInferred && modExpandedScopes.has(inferredScopeKey);
-
-          const stampWithTheme = `${contextId}|${resolvedTargetId}|${resolvedSourceLabel || ''}|${
-            resolvedIsInferred ? (isInferredExpanded ? 'inf1' : 'inf0') : 'dir'
-          }|${tData && tData._meta ? tData._meta.cachedAt : ''}|${tErr ? tErr.message : ''}|${iconBg}|${iconImgUrl}`;
-          if (card.dataset.sfeStamp === stampWithTheme) continue;
-          card.dataset.sfeStamp = stampWithTheme;
-
-          if (resolvedIsInferred) {
-            card.style.padding = '0.45rem 0.7rem';
-            card.style.border = '1px dashed var(--lwc-colorBorder, #c9c7c5)';
-            card.style.background = 'var(--lwc-colorBackground, #f8f9fb)';
-            card.style.boxShadow = 'none';
-
-            const smallIconHtml = iconImgUrl
-              ? `<img src="${escapeModHtml(iconImgUrl)}" alt="" style="width:13px; height:13px; display:block;">`
-              : `<svg viewBox="${escapeModHtml(iconSvgViewBox)}" width="13" height="13" fill="#ffffff" aria-hidden="true"><path d="${escapeModHtml(iconSvgPath)}"/></svg>`;
-            const ctxObjLabel = ((rpCfg && rpCfg.onObject && rpCfg.onObject.objectApiName) || 'record').replace(/__(?:c|r)$/i, '').replace(/_/g, ' ');
-            const targetObjLabel = ((plugin.target && plugin.target.objectApiName) || 'Record').replace(/__(?:c|r)$/i, '').replace(/_/g, ' ');
-            const srcText = resolvedSourceLabel ? ` (${resolvedSourceLabel})` : '';
-            const disclaimerText = `${targetObjLabel} not directly assigned on this ${ctxObjLabel}.`;
-
-            card.innerHTML = `
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <div style="display:flex; align-items:center; gap:0.4rem; min-width:0;">
-                  <span style="flex:0 0 auto; width:18px; height:18px; opacity:0.72; border-radius:var(--lwc-borderRadiusSmall, 0.2rem); background:${escapeModHtml(
-                    iconBg
-                  )}; display:inline-flex; align-items:center; justify-content:center;">
-                    ${smallIconHtml}
-                  </span>
-                  <div title="${escapeModHtml(disclaimerText)}" style="font-size:0.78rem; font-weight:600; line-height:1.3; color:var(--lwc-colorTextWeak, #5c5a58); min-width:0; word-break:break-word;">
-                    <span>Possible ${escapeModHtml(headerTitle)}: </span>
-                    <a class="sfe-mod-record-link" data-record-id="${escapeModHtml(resolvedTargetId)}" href="${escapeModHtml(
-                      targetUrl
-                    )}" style="color:var(--lwc-colorTextLink, #0176d3); text-decoration:none; font-weight:600;">${escapeModHtml(
-                      targetLabel
-                    )}</a><span style="font-weight:500; font-size:0.72rem; opacity:0.85;">${escapeModHtml(srcText)}</span>
-                  </div>
-                </div>
-                <button type="button" class="sfe-mod-inferred-toggle" data-sfe-scope="${escapeModHtml(
-                  inferredScopeKey
-                )}" aria-expanded="${isInferredExpanded ? 'true' : 'false'}" style="flex:0 0 auto; border:1px solid var(--lwc-colorBorder, #dddbda); background:var(--lwc-colorBackgroundAlt, #ffffff); color:var(--lwc-colorTextWeak, #5c5a58); border-radius:4px; padding:1px 6px; font-size:0.7rem; font-weight:600; cursor:pointer; white-space:nowrap;">${
-                  isInferredExpanded ? 'Hide ▴' : 'Show ▾'
-                }</button>
-              </div>
-              <div class="sfe-mod-inferred-body" style="display:${isInferredExpanded ? 'block' : 'none'}; margin-top:0.5rem; padding-top:0.45rem; border-top:1px dashed var(--lwc-colorBorder, #dddbda);">
-                <div style="font-size:0.7rem; color:#7c4a03; background:#fcf3e0; border:1px solid #f3cf8a; border-radius:4px; padding:4px 7px; margin-bottom:0.5rem; line-height:1.35;">
-                  ⚠ ${escapeModHtml(disclaimerText)}
-                </div>
-                ${renderSfeViewBlocks(plugin, resolvedTargetId, tData, tErr, 'rightPane', `rightpane:${plugin.id}:${contextId}:${resolvedTargetId}`)}
-              </div>
-            `;
-          } else {
-            card.style.padding = '0.75rem 1rem';
-            card.style.border = '1px solid var(--lwc-cardColorBorder, var(--lwc-colorBorder, #dddbda))';
-            card.style.background = 'var(--lwc-cardColorBackground, var(--lwc-colorBackgroundAlt, #ffffff))';
-            card.style.boxShadow = 'var(--lwc-cardShadow, 0 2px 2px 0 rgba(0, 0, 0, 0.10))';
-
-            const sourceTagHtml = resolvedSourceLabel
-              ? ` <span style="font-size:0.75rem; font-weight:500; color:var(--lwc-colorTextWeak, #706e6b);">(${escapeModHtml(
-                  resolvedSourceLabel
-                )})</span>`
-              : '';
-
-            const headerLinkHtml = isCrossObject
-              ? `<span>${escapeModHtml(headerTitle)}: </span>
-                 <a class="sfe-mod-record-link" data-record-id="${escapeModHtml(resolvedTargetId)}" href="${escapeModHtml(
-                  targetUrl
-                )}" style="color:var(--lwc-colorTextLink, #0176d3); text-decoration:none; font-weight:700;">${escapeModHtml(
-                  targetLabel
-                )}</a>${sourceTagHtml}`
-              : `<span>${escapeModHtml(headerTitle)}</span>`;
-
-            card.innerHTML = `
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:0.625rem;">
-                <div style="display:flex; align-items:center; gap:0.5rem; min-width:0;">
-                  <span style="flex:0 0 auto; width:24px; height:24px; border-radius:var(--lwc-borderRadiusMedium, 0.25rem); background:${escapeModHtml(
-                    iconBg
-                  )}; display:inline-flex; align-items:center; justify-content:center;">
-                    ${iconInnerHtml}
-                  </span>
-                  <div style="font-size:0.875rem; font-weight:700; line-height:1.3; color:var(--lwc-colorTextDefault, #181818); min-width:0; word-break:break-word;">
-                    ${headerLinkHtml}
-                  </div>
-                </div>
-              </div>
-              ${renderSfeViewBlocks(plugin, resolvedTargetId, tData, tErr, 'rightPane', `rightpane:${plugin.id}:${contextId}:${resolvedTargetId}`)}
-            `;
-          }
-          bindModContainerEvents(card);
         }
       }
     }
 
-    function createRightPaneCardEl(plugin, rightCol, mountAttr, contextId, visKey) {
-      const card = document.createElement('article');
-      card.className = 'sfe-mod-rightpane-card slds-card';
-      card.dataset.sfeModId = plugin.id;
-      card.style.cssText = [
-        'display:block',
-        'margin:0 0 0.75rem 0',
-        'padding:0.75rem 1rem',
-        'border-radius:var(--lwc-borderRadiusMedium, 0.25rem)',
-        'border:1px solid var(--lwc-cardColorBorder, var(--lwc-colorBorder, #dddbda))',
-        'background:var(--lwc-cardColorBackground, var(--lwc-colorBackgroundAlt, #ffffff))',
-        'box-shadow:var(--lwc-cardShadow, 0 2px 2px 0 rgba(0, 0, 0, 0.10))',
-        'box-sizing:border-box',
-        'width:100%',
-        'text-align:left'
-      ].join(';');
-      trackModMountedElement(plugin.id, rightCol, card);
-      rightCol.setAttribute(mountAttr, contextId);
-      modVisibleRightPaneCards.set(visKey, card);
-      rightCol.prepend(card);
-      return card;
-    }
-
-    function runInspectorModOnHoverPanels(plugin) {
-      if (!plugin.mounts || !plugin.mounts.hoverPanel) return;
+    function runInspectorModOnHoverPanels(plugin, normalizedMounts) {
+      const mountList = (normalizedMounts || sfeNormalizePluginMounts(plugin)).filter((m) => m.region === 'hoverPanel');
+      if (!mountList.length) return;
       const prefix = plugin.target.keyPrefix;
       const panels = document.querySelectorAll('.forceHoverPanel, .uiPanel--preview');
       for (const panel of panels) {
@@ -15741,35 +16852,57 @@
           panel.querySelector('.panel-content') ||
           panel.querySelector('.HoverPanel.forceRecordLayout') ||
           panel.querySelector('.panelContent');
-        const existingBox =
-          (mountTarget && findModMountedChild(plugin.id, panel, mountTarget, 'sfe-mod-hover-box')) ||
-          panel.querySelector(`.sfe-mod-hover-box[data-sfe-mod-id="${plugin.id}"]`);
-        if (!tid) {
-          if (existingBox) existingBox.remove();
-          clearModMountedElement(plugin.id, panel);
-          continue;
-        }
-        if (!mountTarget) continue;
-        let box = existingBox;
-        if (!box) {
-          box = document.createElement('div');
-          box.className = 'sfe-mod-hover-box';
-          box.dataset.sfeModId = plugin.id;
-          box.style.cssText =
-            'margin-top:8px; padding:8px 4px 4px 4px; box-sizing:border-box; width:100%; border-top:1px solid var(--lwc-colorBorder, #dddbda); text-align:left;';
-          trackModMountedElement(plugin.id, panel, box);
-          mountTarget.appendChild(box);
-        }
-        const cached = getCachedModTarget(plugin.id, tid);
-        const err = getModError(`${plugin.id}:${tid}`);
-        const stamp = `${tid}|${cached && cached._meta ? cached._meta.cachedAt : ''}|${err ? err.message : ''}`;
-        if (box.dataset.sfeStamp !== stamp) {
-          box.dataset.sfeStamp = stamp;
-          box.innerHTML = renderSfeViewBlocks(plugin, tid, cached, err, 'hover', `hover:${plugin.id}:${tid}`);
-          bindModContainerEvents(box);
-        }
-        if (!cached && !err) {
-          fetchModTargetData(plugin, tid).catch(() => {});
+        for (const mDesc of mountList) {
+          const existingBox =
+            (mountTarget && findModMountedChild(mDesc.mountKey, panel, mountTarget, 'sfe-mod-hover-box')) ||
+            panel.querySelector(`[data-sfe-mod-id="${CSS && CSS.escape ? CSS.escape(mDesc.mountKey) : mDesc.mountKey}"]`);
+          if (!tid) {
+            if (existingBox) existingBox.remove();
+            clearModMountedElement(mDesc.mountKey, panel);
+            continue;
+          }
+          if (!mountTarget) continue;
+          const cached = getCachedModTarget(plugin.id, tid);
+          const err = getModError(`${plugin.id}:${tid}`);
+          if (!cached && !err) {
+            fetchModTargetData(plugin, tid).catch(() => {});
+            if (!mDesc.showLoading) {
+              if (existingBox) existingBox.remove();
+              clearModMountedElement(mDesc.mountKey, panel);
+              continue;
+            }
+          }
+          const precomputedScope = cached ? sfeBuildViewScope(plugin, tid, cached, 'hover') : null;
+          const html = renderSfeViewBlocks(plugin, tid, cached, err, 'hover', `hover:${mDesc.mountKey}:${tid}`, {
+            viewName: mDesc.viewName,
+            showLoading: mDesc.showLoading,
+            when: mDesc.when,
+            precomputedScope
+          });
+          if (!html) {
+            if (existingBox) existingBox.remove();
+            clearModMountedElement(mDesc.mountKey, panel);
+            continue;
+          }
+          let box = existingBox;
+          if (!box) {
+            box = document.createElement('div');
+            box.className = 'sfe-mod-mount sfe-mod-hover-box';
+            box.dataset.sfeModId = mDesc.mountKey;
+            box.dataset.sfePluginId = plugin.id;
+            box.style.cssText =
+              'margin-top:8px; padding:8px 4px 4px 4px; box-sizing:border-box; width:100%; border-top:1px solid var(--lwc-colorBorder, #dddbda); text-align:left;';
+            trackModMountedElement(mDesc.mountKey, panel, box);
+            mountTarget.appendChild(box);
+          }
+          const stamp = `${mDesc.configSig}|${tid}|${cached && cached._meta ? cached._meta.cachedAt : ''}|${
+            err ? err.message : ''
+          }`;
+          if (box.dataset.sfeStamp !== stamp) {
+            box.dataset.sfeStamp = stamp;
+            box.innerHTML = html;
+            bindModContainerEvents(box);
+          }
         }
       }
     }
@@ -15783,6 +16916,8 @@
       }, delayMs);
     }
 
+    let lastActiveMountKeysSignature = '';
+
     function refreshInspectorMods({ forceCleanup = false } = {}) {
       if (!isTopWindow || !document.body) return;
       if (document.hidden && !forceCleanup) return;
@@ -15790,6 +16925,7 @@
       if (!activeMods.length) {
         if (!hadActiveInspectorMods && !forceCleanup) return;
         hadActiveInspectorMods = false;
+        lastActiveMountKeysSignature = '';
         clearAllModInjectedNodes();
         if (document.documentElement) {
           for (const attr of Array.from(document.documentElement.attributes)) {
@@ -15803,8 +16939,12 @@
 
       hadActiveInspectorMods = true;
 
-      // Mark active plugin prefixes so standalone userscripts yield and never duplicate cards
+      // Normalize mounts and prune any orphaned nodes from disabled/relocated mounts
       ensureModGlobalStyles();
+      const mountsByPlugin = new Map();
+      const activeMountKeys = new Set();
+      const sigParts = [];
+
       for (const mod of activeMods) {
         const nextHash = getModDataFingerprint(mod);
         if (modActiveDataHashes.get(mod.id) !== nextHash) {
@@ -15815,6 +16955,27 @@
         if (prefix && document.documentElement) {
           document.documentElement.setAttribute(`data-sfe-inspector-mod-${prefix}`, 'active');
         }
+        const normMounts = sfeNormalizePluginMounts(mod);
+        mountsByPlugin.set(mod.id, normMounts);
+        for (const m of normMounts) {
+          activeMountKeys.add(m.mountKey);
+          sigParts.push(`${m.mountKey}@${m.region}:${m.configSig}`);
+        }
+      }
+
+      const nextMountKeysSig = sigParts.join('|');
+      if (lastActiveMountKeysSignature && lastActiveMountKeysSignature !== nextMountKeysSig) {
+        // When mount regions/keys change (e.g. moving a plugin from centerPane to leftPane in Custom Plugins),
+        // clean up any previously mounted wrappers whose mountKey or region changed.
+        pruneStaleModNodes(activeMountKeys);
+      }
+      lastActiveMountKeysSignature = nextMountKeysSig;
+
+      // Always drop hidden/disconnected entries from modVisibleMounts so background Console tabs never block foreground rendering
+      for (const [visKey, el] of Array.from(modVisibleMounts.entries())) {
+        if (!el || !isModElementVisiblyRendered(el)) {
+          modVisibleMounts.delete(visKey);
+        }
       }
 
       const { token, context } = resolveModAuraAuth();
@@ -15824,11 +16985,11 @@
       }
 
       for (const mod of activeMods) {
-        runInspectorModOnHoverPanels(mod);
+        runInspectorModOnHoverPanels(mod, mountsByPlugin.get(mod.id));
       }
       forEachModRoot((root) => {
         for (const mod of activeMods) {
-          runInspectorModOnRoot(mod, root);
+          runInspectorModOnRoot(mod, root, mountsByPlugin.get(mod.id));
         }
       });
     }
