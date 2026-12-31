@@ -1298,12 +1298,58 @@
       if (rawMod.mounts.placements !== undefined && !Array.isArray(rawMod.mounts.placements)) {
         throw new Error('Plugin "mounts.placements" must be an array when provided.');
       }
+      const VALID_GAP_PRESETS = new Set([
+        'raw',
+        'off',
+        'none',
+        '0',
+        'tight',
+        'quarter',
+        'half',
+        'split',
+        'three-quarters',
+        'comfy',
+        'full',
+        'match',
+        'equal',
+        'normal',
+        'xxs',
+        '2xs',
+        'xs',
+        'sm',
+        'md',
+        'lg',
+        'xl'
+      ]);
+      const isValidGapSide = (v) => {
+        if (typeof v === 'number') return Number.isFinite(v) && v >= 0 && v <= 3;
+        if (typeof v === 'string') {
+          const s = v.trim().toLowerCase();
+          return VALID_GAP_PRESETS.has(s) || /^\d+(?:\.\d+)?$/.test(s);
+        }
+        return false;
+      };
       const checkMountViewRef = (cfg, label) => {
         if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg) || cfg.enabled === false) return;
         if (typeof cfg.view === 'string' && cfg.view.trim()) {
           const vName = cfg.view.trim();
           if (!Array.isArray(rawMod.view[vName]) || rawMod.view[vName].length === 0) {
             throw new Error(`Mount "${label}" references view "${vName}", which is missing or empty under "view".`);
+          }
+        }
+        if (cfg.sectionGap !== undefined && cfg.sectionGap !== null && typeof cfg.sectionGap !== 'boolean') {
+          if (typeof cfg.sectionGap === 'object' && !Array.isArray(cfg.sectionGap)) {
+            for (const side of ['top', 'bottom', 'y']) {
+              if (cfg.sectionGap[side] !== undefined && !isValidGapSide(cfg.sectionGap[side])) {
+                throw new Error(
+                  `Mount "${label}" has invalid sectionGap.${side} (use a 0–3 multiplier, "half", "full", "tight", "none", "raw", or spacing token).`
+                );
+              }
+            }
+          } else if (!isValidGapSide(cfg.sectionGap)) {
+            throw new Error(
+              `Mount "${label}" has invalid sectionGap (use a 0–3 multiplier like 0.5 or 1, "half", "full", "tight", "none", "raw", or { top, bottom }).`
+            );
           }
         }
       };

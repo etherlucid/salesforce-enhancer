@@ -12609,6 +12609,18 @@
             if (entry) entry.cachedAt = 0;
           }
         }
+        // Stale-while-revalidate: refresh cached targets in place without blanking mounted UI
+        const activeById = new Map(getActiveInspectorMods().map((m) => [m.id, m]));
+        for (const [modId, tMap] of modTargetCaches.entries()) {
+          const plugin = activeById.get(modId);
+          if (plugin) {
+            for (const targetId of Array.from(tMap.keys())) {
+              refreshModTargetDataInPlace(plugin, targetId);
+            }
+          } else {
+            tMap.clear();
+          }
+        }
         modErrorMap.clear();
         if (typeof scheduleModDomScan === 'function') scheduleModDomScan(50);
       };
@@ -12660,8 +12672,8 @@
         } catch (_) {}
       }
       if (!hasConfiguredInspectorMods()) return;
-      // Invalidate cross-object parent target caches whenever Salesforce saves/updates/creates a record
-      if (/ACTION(?:\$|%24)(?:updateRecord|createRecord|deleteRecord|saveRecord)/i.test(rawBody)) {
+      // Invalidate plugin caches whenever Salesforce saves/updates/creates/deletes a record or attaches/detaches an article
+      if (/ACTION(?:\$|%24)(?:updateRecord|createRecord|deleteRecord|saveRecord|attachArticle|detachArticle)/i.test(rawBody)) {
         scheduleModMutationRefresh();
       }
     }
@@ -12693,6 +12705,9 @@
             extractModAuraAuthFromBody(nextBody);
             if (typeof onKbAuraXhrSend === 'function') {
               onKbAuraXhrSend(this, nextBody);
+            }
+            if (typeof sfeAttachCaseArticleXhrHarvester === 'function') {
+              sfeAttachCaseArticleXhrHarvester(this, nextBody);
             }
           }
         } catch (_) {}
@@ -12801,6 +12816,31 @@
           const fetchPromise = nextInit !== init
             ? origFetch.call(this, input, nextInit)
             : origFetch.apply(this, arguments);
+
+          try {
+            const rawFetchBody = nextInit && typeof nextInit.body === 'string' ? nextInit.body : '';
+            if (
+              rawFetchBody &&
+              typeof sfeShouldHarvestCaseArticleTraffic === 'function' &&
+              sfeShouldHarvestCaseArticleTraffic(urlStr, rawFetchBody)
+            ) {
+              fetchPromise
+                .then((res) => {
+                  if (res && typeof res.clone === 'function') {
+                    res
+                      .clone()
+                      .text()
+                      .then((txt) => {
+                        if (typeof sfeHarvestCaseArticlesFromAuraExchange === 'function') {
+                          sfeHarvestCaseArticlesFromAuraExchange(rawFetchBody, txt);
+                        }
+                      })
+                      .catch(() => {});
+                  }
+                })
+                .catch(() => {});
+            }
+          } catch (_) {}
 
           if (
             isRecordApi &&
@@ -12937,7 +12977,502 @@
       return action.returnValue;
     }
 
+    // -------------------------------------------------------------------------
+    // CaseArticles Composite Resolver (GraphQL + Live /aura Harvester + DOM)
+    // Salesforce's RelatedListUiController (UI API) rejects `CaseArticles`; this
+    // org-agnostic fallback resolves attached Case articles reliably across
+    // GraphQL, native Lightning Knowledge / Related List Aura traffic, and DOM.
+    // -------------------------------------------------------------------------
+    let modCaseArticlesGqlUnsupported = false;
+    const modCaseArticleState = new Map(); // caseKey15 -> { ids: Set<string>, minCount: number }
+
+    function sfeNormCaseKey15(id) {
+      if (!id || typeof id !== 'string') return '';
+      const m = id.trim().match(/^(500[a-zA-Z0-9]{12})/);
+      return m ? m[1] : '';
+    }
+
+    function sfeGetCaseArticleBucket(caseId, createIfMissing = false) {
+      const k = sfeNormCaseKey15(caseId);
+      if (!k) return null;
+      let b = modCaseArticleState.get(k);
+      if (!b && createIfMissing) {
+        b = { ids: new Set(), minCount: 0 };
+        modCaseArticleState.set(k, b);
+      }
+      return b || null;
+    }
+
+    function sfeCanonicalArticleKey(rawId) {
+      const id = String(rawId || '').trim();
+      if (!id) return '';
+      if (typeof kbMetaById !== 'undefined' && kbMetaById && kbMetaById.has(id)) {
+        const meta = kbMetaById.get(id);
+        if (meta && meta.knowledgeArticleId) return meta.knowledgeArticleId;
+      }
+      return id;
+    }
+
+    function sfeRecordCaseArticleHit(caseId, rawArtId) {
+      const b = sfeGetCaseArticleBucket(caseId, true);
+      const key = sfeCanonicalArticleKey(rawArtId);
+      if (!b || !key) return false;
+      const before = Math.max(b.ids.size, b.minCount);
+      b.ids.add(key);
+      return Math.max(b.ids.size, b.minCount) !== before;
+    }
+
+    function sfeRemoveCaseArticleHit(caseId, rawArtId) {
+      if (typeof kbAttachedByCase !== 'undefined' && kbAttachedByCase) {
+        const k15 = sfeNormCaseKey15(caseId);
+        for (const [cid, set] of kbAttachedByCase.entries()) {
+          if (sfeNormCaseKey15(cid) === k15 && set) {
+            if (rawArtId) {
+              set.delete(String(rawArtId).trim());
+              set.delete(sfeCanonicalArticleKey(rawArtId));
+            } else {
+              set.clear();
+            }
+          }
+        }
+      }
+      const b = sfeGetCaseArticleBucket(caseId, false);
+      if (!b) return false;
+      const before = Math.max(b.ids.size, b.minCount);
+      if (rawArtId) {
+        const raw = String(rawArtId).trim();
+        b.ids.delete(raw);
+        b.ids.delete(sfeCanonicalArticleKey(raw));
+      } else {
+        b.ids.clear();
+      }
+      if (b.minCount > b.ids.size) {
+        b.minCount = Math.max(0, b.minCount - 1);
+      }
+      return Math.max(b.ids.size, b.minCount) !== before;
+    }
+
+    function sfeRecordCaseArticleCount(caseId, count, isExact = false) {
+      if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return false;
+      const b = sfeGetCaseArticleBucket(caseId, true);
+      if (!b) return false;
+      const before = Math.max(b.ids.size, b.minCount);
+      if (isExact && count === 0) {
+        b.ids.clear();
+        b.minCount = 0;
+      } else if (isExact) {
+        b.minCount = count;
+      } else if (count > b.minCount) {
+        b.minCount = count;
+      }
+      return Math.max(b.ids.size, b.minCount) !== before;
+    }
+
+    function sfeGetKnownCaseArticleCount(caseId) {
+      const b = sfeGetCaseArticleBucket(caseId, false);
+      return b ? Math.max(b.ids.size, b.minCount) : 0;
+    }
+
+    function sfeBuildSynthesizedCaseArticleRecords(caseId) {
+      const b = sfeGetCaseArticleBucket(caseId, false);
+      if (!b) return [];
+      const keys = Array.from(b.ids);
+      const total = Math.max(keys.length, b.minCount);
+      const out = [];
+      for (let i = 0; i < total; i++) {
+        const key = keys[i] || `synthesized-ca-${i + 1}`;
+        const isKa0 = /^ka0/i.test(key);
+        const isKa1 = /^ka1/i.test(key);
+        const meta = typeof kbMetaById !== 'undefined' && kbMetaById ? kbMetaById.get(key) : null;
+        const ka0 = isKa0 ? key : (meta && meta.knowledgeArticleId) || (isKa1 ? key : '');
+        const ka1 = isKa1 ? key : (meta && meta.kavId) || ka0;
+        const recId = /^03g/i.test(key) ? key : `03g000000000${String(i + 1).padStart(3, '0')}AAA`;
+        out.push({
+          id: recId,
+          fields: {
+            Id: { value: recId },
+            CaseId: { value: caseId },
+            KnowledgeArticleId: { value: ka0 || recId },
+            KnowledgeArticleVersionId: { value: ka1 || ka0 || recId }
+          }
+        });
+      }
+      return out;
+    }
+
+    function sfePluginUsesCaseArticles(plugin) {
+      if (!plugin || !Array.isArray(plugin.data)) return [];
+      return plugin.data
+        .filter((s) => s && s.type === 'relatedList' && String(s.relatedListId || '').toLowerCase() === 'casearticles')
+        .map((s) => s.id)
+        .filter(Boolean);
+    }
+
+    const modLastCaseArticleSyncedCount = new Map(); // `${modId}:${targetId}` -> last refreshed knownCount
+
+    function refreshModTargetDataInPlace(plugin, targetId) {
+      if (!plugin || !targetId) return null;
+      const baseKey = `${plugin.id}:${targetId}`;
+      const refreshKey = `${plugin.id}:refresh:${targetId}`;
+      if (modInFlight.has(baseKey) || modInFlight.has(refreshKey)) {
+        return modInFlight.get(refreshKey) || modInFlight.get(baseKey);
+      }
+      const p = executePluginPipelineUncached(plugin, targetId)
+        .then((data) => {
+          getModTargetCache(plugin.id).set(targetId, data);
+          saveModTargetCache(plugin.id);
+          modErrorMap.delete(baseKey);
+          scheduleModDomScan(30);
+          return data;
+        })
+        .catch(() => null)
+        .finally(() => {
+          modInFlight.delete(refreshKey);
+        });
+      modInFlight.set(refreshKey, p);
+      return p;
+    }
+
+    function sfeInvalidateCaseArticlePluginsIfDrifted(caseIdOrKey15) {
+      const key15 = sfeNormCaseKey15(caseIdOrKey15);
+      if (!key15 || !hasConfiguredInspectorMods()) return;
+      const knownCount = sfeGetKnownCaseArticleCount(key15);
+      const activeMods = getActiveInspectorMods();
+
+      for (const mod of activeMods) {
+        const stepIds = sfePluginUsesCaseArticles(mod);
+        if (!stepIds.length) continue;
+        const cacheMap = modTargetCaches.get(mod.id);
+        if (!cacheMap) continue;
+        for (const [targetId, ctx] of Array.from(cacheMap.entries())) {
+          if (sfeNormCaseKey15(targetId) !== key15) continue;
+          const drifted = stepIds.some((sid) => {
+            const arr = ctx && Array.isArray(ctx[sid]) ? ctx[sid] : null;
+            return arr !== null && arr.length !== knownCount;
+          });
+          if (!drifted) {
+            modLastCaseArticleSyncedCount.set(`${mod.id}:${targetId}`, knownCount);
+            continue;
+          }
+          const syncKey = `${mod.id}:${targetId}`;
+          if (modLastCaseArticleSyncedCount.get(syncKey) === knownCount) continue;
+          modLastCaseArticleSyncedCount.set(syncKey, knownCount);
+          // Revalidate in background while keeping current UI mounted (zero blank flicker or eviction loop!)
+          refreshModTargetDataInPlace(mod, targetId);
+        }
+      }
+    }
+
+    function sfeShouldHarvestCaseArticleTraffic(url, rawBody) {
+      if (!isTopWindow || typeof rawBody !== 'string') return false;
+      if (!String(url || '').includes('/aura') && !rawBody.includes('aura.token=')) return false;
+      if (rawBody.includes('SfeCaseArticles')) return false;
+      return /CaseArticle|KbResultStencil|AssistantSuggestions|ScopedResults|RelatedList|attachArticle|detachArticle/i.test(
+        `${url || ''} ${rawBody}`
+      );
+    }
+
+    function sfeAttachCaseArticleXhrHarvester(xhr, rawBody) {
+      const url = (xhr && (xhr._sfeReqUrl || xhr._sfeRawUrl)) || '';
+      if (!sfeShouldHarvestCaseArticleTraffic(url, rawBody)) return;
+      try {
+        xhr.addEventListener(
+          'load',
+          () => {
+            try {
+              if (xhr.status >= 200 && xhr.status < 300 && typeof xhr.responseText === 'string') {
+                sfeHarvestCaseArticlesFromAuraExchange(rawBody, xhr.responseText);
+              }
+            } catch (_) {}
+          },
+          { once: true }
+        );
+      } catch (_) {}
+    }
+
+    function sfeFindIdByPrefixInObject(obj, prefixRe, depth = 0) {
+      if (!obj || depth > 4) return '';
+      if (typeof obj === 'string') {
+        const m = obj.match(prefixRe);
+        return m ? m[1] : '';
+      }
+      if (Array.isArray(obj)) {
+        for (const it of obj) {
+          const hit = sfeFindIdByPrefixInObject(it, prefixRe, depth + 1);
+          if (hit) return hit;
+        }
+        return '';
+      }
+      if (typeof obj === 'object') {
+        for (const v of Object.values(obj)) {
+          const hit = sfeFindIdByPrefixInObject(v, prefixRe, depth + 1);
+          if (hit) return hit;
+        }
+      }
+      return '';
+    }
+
+    function sfeHarvestCaseArticlesFromAuraExchange(rawBody, rawResponseText) {
+      if (typeof rawBody !== 'string' || typeof rawResponseText !== 'string') return;
+      let msgStr = '';
+      try {
+        msgStr = new URLSearchParams(rawBody).get('message') || '';
+      } catch (_) {}
+      if (!msgStr) return;
+
+      let reqMsg;
+      let resMsg;
+      try {
+        reqMsg = JSON.parse(msgStr);
+        let cleaned = rawResponseText.trim();
+        if (cleaned.startsWith('while(1);')) cleaned = cleaned.slice(9);
+        resMsg = JSON.parse(cleaned);
+      } catch (_) {
+        return;
+      }
+
+      const reqById = new Map();
+      for (const a of (reqMsg && reqMsg.actions) || []) {
+        if (a && a.id) reqById.set(a.id, a);
+      }
+
+      const CASE_ID_RE = /(?:^|\/|\b)(500[a-zA-Z0-9]{12,15})(?:\b|\/|$)/;
+      const KA_ID_RE = /(?:^|\/|\b)(ka[01][a-zA-Z0-9]{12,15})(?:\b|\/|$)/i;
+      const touchedCases = new Set();
+
+      for (const resAct of (resMsg && resMsg.actions) || []) {
+        if (!resAct || resAct.state !== 'SUCCESS') continue;
+        const reqAct = reqById.get(resAct.id);
+        const desc = String((reqAct && reqAct.descriptor) || '');
+        const params = (reqAct && reqAct.params) || {};
+        const reqCaseId = sfeFindIdByPrefixInObject(
+          [params.caseId, params.parentRecordId, params.targetEntityId, params.contextId, params.recordId, params],
+          CASE_ID_RE
+        );
+        const reqArtId = sfeFindIdByPrefixInObject(
+          [params.articleId, params.kavId, params.knowledgeArticleId, params.recordId, params],
+          KA_ID_RE
+        );
+
+        if (/detachArticle/i.test(desc) && reqCaseId) {
+          if (sfeRemoveCaseArticleHit(reqCaseId, reqArtId)) touchedCases.add(sfeNormCaseKey15(reqCaseId));
+          continue;
+        }
+        if (/attachArticle/i.test(desc) && reqCaseId) {
+          if (sfeRecordCaseArticleHit(reqCaseId, reqArtId || 'attached-via-action')) {
+            touchedCases.add(sfeNormCaseKey15(reqCaseId));
+          }
+          continue;
+        }
+        if (/getStencilRowActions|KbResultStencil/i.test(desc) && reqCaseId) {
+          let rvJson = '';
+          try { rvJson = JSON.stringify(resAct.returnValue || ''); } catch (_) {}
+          if (/DetachKnowledgeArticleVersion|DetachArticle/i.test(rvJson)) {
+            if (sfeRecordCaseArticleHit(reqCaseId, reqArtId || `stencil-${resAct.id}`)) {
+              touchedCases.add(sfeNormCaseKey15(reqCaseId));
+            }
+          } else if (reqArtId && /AttachKnowledgeArticleVersion|AttachArticle/i.test(rvJson)) {
+            if (sfeRemoveCaseArticleHit(reqCaseId, reqArtId)) {
+              touchedCases.add(sfeNormCaseKey15(reqCaseId));
+            }
+          }
+        }
+
+        const walkRv = (node, depth) => {
+          if (!node || typeof node !== 'object' || depth > 7) return;
+          if (Array.isArray(node)) {
+            for (const item of node) walkRv(item, depth + 1);
+            return;
+          }
+
+          // 1. RelatedList metadata / summary / records for CaseArticles
+          const rlId = String(node.relatedListId || node.relatedListApiName || '');
+          if (rlId.toLowerCase() === 'casearticles') {
+            const cid = sfeFindIdByPrefixInObject(node, CASE_ID_RE) || reqCaseId;
+            if (cid) {
+              if (typeof node.count === 'number') {
+                if (sfeRecordCaseArticleCount(cid, node.count, !node.hasMore)) {
+                  touchedCases.add(sfeNormCaseKey15(cid));
+                }
+              }
+              if (Array.isArray(node.records)) {
+                for (const r of node.records) {
+                  const aid =
+                    sfeFindIdByPrefixInObject(r, KA_ID_RE) ||
+                    (r && (r.id || r.Id)) ||
+                    '';
+                  if (aid && sfeRecordCaseArticleHit(cid, aid)) {
+                    touchedCases.add(sfeNormCaseKey15(cid));
+                  }
+                }
+              }
+            }
+          }
+
+          // 2. Direct CaseArticle SObject records (keyPrefix `03g`)
+          const recId = typeof (node.id || node.Id) === 'string' ? String(node.id || node.Id) : '';
+          const apiName = String(node.apiName || node.sobjectType || (node.attributes && node.attributes.type) || '');
+          if (apiName === 'CaseArticle' || /^03g[a-zA-Z0-9]{12,15}$/.test(recId)) {
+            const cid = sfeFindIdByPrefixInObject(node.fields || node, CASE_ID_RE) || reqCaseId;
+            const aid = sfeFindIdByPrefixInObject(node.fields || node, KA_ID_RE) || recId;
+            if (cid && aid && sfeRecordCaseArticleHit(cid, aid)) {
+              touchedCases.add(sfeNormCaseKey15(cid));
+            }
+          }
+
+          // 3. Knowledge suggestion / search item with attached boolean flag
+          if (
+            reqCaseId &&
+            (node.isAttached === true || node.isAttachedToCase === true || node.attachedToCase === true)
+          ) {
+            const aid = sfeFindIdByPrefixInObject(node, KA_ID_RE);
+            if (aid && sfeRecordCaseArticleHit(reqCaseId, aid)) {
+              touchedCases.add(sfeNormCaseKey15(reqCaseId));
+            }
+          }
+
+          for (const val of Object.values(node)) {
+            if (val && typeof val === 'object') walkRv(val, depth + 1);
+          }
+        };
+
+        walkRv(resAct.returnValue, 0);
+      }
+
+      for (const k15 of touchedCases) {
+        sfeInvalidateCaseArticlePluginsIfDrifted(k15);
+      }
+    }
+
+    function sfeHarvestCaseArticlesFromDom(caseId) {
+      const key15 = sfeNormCaseKey15(caseId);
+      if (!key15 || !document.body) return 0;
+
+      // Sync any articles recorded in Knowledge Quick Attach's kbAttachedByCase map
+      if (typeof kbAttachedByCase !== 'undefined' && kbAttachedByCase) {
+        for (const [cid, set] of kbAttachedByCase.entries()) {
+          if (sfeNormCaseKey15(cid) === key15 && set) {
+            for (const aid of set) sfeRecordCaseArticleHit(caseId, aid);
+          }
+        }
+      }
+
+      const KA_IN_STR_RE = /(ka[01][a-zA-Z0-9]{12,15})/i;
+      const CASE_IN_STR_RE = /(500[a-zA-Z0-9]{12,15})/;
+
+      forEachModRoot((root) => {
+        if (!root || !root.querySelectorAll) return;
+
+        // 1. Related List Quick Links & Card Headers pointing to CaseArticles (e.g. `Articles (2)` or `Articles (3+)`)
+        const rlLinks = root.querySelectorAll('a[href*="CaseArticles"]');
+        for (const a of rlLinks) {
+          if (isModElementInInactiveWorkspace(a)) continue;
+          const href = a.getAttribute('href') || '';
+          const hrefCase = href.match(CASE_IN_STR_RE);
+          const ownerCase = hrefCase ? hrefCase[1] : readContextRecordIdByPrefix(a, '500');
+          if (sfeNormCaseKey15(ownerCase) !== key15) continue;
+
+          const textPool = `${a.textContent || ''} ${(a.parentElement && a.parentElement.textContent) || ''}`;
+          const countMatch = textPool.match(/\((\d+)(\+)?\)/);
+          if (countMatch) {
+            sfeRecordCaseArticleCount(caseId, parseInt(countMatch[1], 10), !countMatch[2]);
+          }
+        }
+
+        // 2. Knowledge Sidebar / Results Rows marked as attached to the active Case
+        const attachedIndicators = root.querySelectorAll(
+          'button[title="Article attached"], span[title="Article attached"], [aria-label="Article attached"], ' +
+            '[class*="-actionMenuItem-DetachKnowledgeArticleVersion"], a[title="Detach Article"], button[title="Detach Article"]'
+        );
+        for (const ind of attachedIndicators) {
+          if (isModElementInInactiveWorkspace(ind)) continue;
+          const ownerCase = readContextRecordIdByPrefix(ind, '500');
+          if (sfeNormCaseKey15(ownerCase) !== key15) continue;
+
+          const row =
+            (ind.closest &&
+              ind.closest(
+                '.kbResultStencilItemContainer, article, li, tr, [data-recordid], [data-record-id]'
+              )) ||
+            ind.parentElement ||
+            ind;
+
+          let artId = '';
+          const classHit = String(ind.className || '').match(KA_IN_STR_RE);
+          if (classHit) artId = classHit[1];
+          if (!artId && row && row.querySelector) {
+            const lookup = row.querySelector(
+              'force-lookup[data-recordid], [data-recordid^="ka"], [data-record-id^="ka"], a[href*="/ka0"], a[href*="/ka1"]'
+            );
+            if (lookup) {
+              artId =
+                lookup.getAttribute('data-recordid') ||
+                lookup.getAttribute('data-record-id') ||
+                (lookup.getAttribute('href') || '').match(KA_IN_STR_RE)?.[1] ||
+                '';
+            }
+          }
+          if (!artId) {
+            artId = `dom-attached-${getModHostUid(row, true) || 'row'}`;
+          }
+          sfeRecordCaseArticleHit(caseId, artId);
+        }
+      });
+
+      return sfeGetKnownCaseArticleCount(caseId);
+    }
+
+    async function modFetchCaseArticlesComposite(caseId, pageSize = 100) {
+      const domCount = sfeHarvestCaseArticlesFromDom(caseId);
+
+      if (!modCaseArticlesGqlUnsupported && /^500[a-zA-Z0-9]{12,15}$/.test(String(caseId || ''))) {
+        const safeId = String(caseId).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        const gql = `query SfeCaseArticles { uiapi { query { CaseArticle(where: { CaseId: { eq: "${safeId}" } }, first: ${pageSize}) { edges { node { Id KnowledgeArticleId { value } KnowledgeArticleVersionId { value } } } } } } }`;
+        const gqlDescriptors = [
+          'aura://RecordUiController/ACTION$executeGraphQL',
+          'aura://GraphqlController/ACTION$executeGraphql'
+        ];
+        let gqlSucceeded = false;
+        for (const desc of gqlDescriptors) {
+          try {
+            const rv = await modAuraCall(desc, {
+              queryInput: { operationName: 'SfeCaseArticles', query: gql, variables: {} }
+            });
+            if (rv && Array.isArray(rv.errors) && rv.errors.length > 0) {
+              continue;
+            }
+            const conn = rv?.data?.uiapi?.query?.CaseArticle || rv?.uiapi?.query?.CaseArticle;
+            if (conn && Array.isArray(conn.edges)) {
+              if (conn.edges.length === 0 && domCount > 0) {
+                // GraphQL returned 0 rows even though the page DOM / Aura traffic shows attached articles;
+                // disable GraphQL for CaseArticles and union with harvested records instead of wiping them!
+                modCaseArticlesGqlUnsupported = true;
+                break;
+              }
+              gqlSucceeded = true;
+              for (const edge of conn.edges) {
+                const n = edge && edge.node;
+                if (!n || !n.Id) continue;
+                const ka0 = n.KnowledgeArticleId?.value || '';
+                const ka1 = n.KnowledgeArticleVersionId?.value || ka0;
+                sfeRecordCaseArticleHit(caseId, ka0 || ka1 || n.Id);
+              }
+              break;
+            }
+          } catch (_) {}
+        }
+        if (!gqlSucceeded) {
+          modCaseArticlesGqlUnsupported = true;
+        }
+      }
+
+      return sfeBuildSynthesizedCaseArticleRecords(caseId);
+    }
+
     async function modFetchRelatedRecords(parentRecordId, relatedListId, fields, pageSize = 100) {
+      if (String(relatedListId || '').trim().toLowerCase() === 'casearticles') {
+        return modFetchCaseArticlesComposite(parentRecordId, pageSize);
+      }
       const res = await modAuraCall('aura://RelatedListUiController/ACTION$postRelatedListRecords', {
         parentRecordId,
         relatedListId,
@@ -13057,10 +13592,37 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    function sfeFormatLocalIsoDate(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function sfeParseDateSafe(raw) {
+      if (raw === null || raw === undefined || raw === '') return null;
+      if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+      const s = String(raw).trim();
+      if (!s) return null;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        const dLocal = new Date(`${s}T00:00:00`);
+        return Number.isNaN(dLocal.getTime()) ? null : dLocal;
+      }
+      // Normalize Salesforce +0000 timezone offsets without colon (e.g. 2026-12-31T02:15:00.000+0000)
+      const norm = s.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+      const d = new Date(norm);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    function sfeToLocalIsoDate(raw) {
+      if (raw === null || raw === undefined || raw === '') return '';
+      const s = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = sfeParseDateSafe(s);
+      return d ? sfeFormatLocalIsoDate(d) : s.slice(0, 10);
+    }
+
     function diffModDaysIso(laterIso, earlierIso) {
       if (!laterIso || !earlierIso) return null;
-      const s1 = String(laterIso).slice(0, 10);
-      const s2 = String(earlierIso).slice(0, 10);
+      const s1 = sfeToLocalIsoDate(laterIso);
+      const s2 = sfeToLocalIsoDate(earlierIso);
       const a = new Date(`${s1}T00:00:00`);
       const b = new Date(`${s2}T00:00:00`);
       if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
@@ -13069,8 +13631,8 @@
 
     function countModBizDaysIso(targetIso, todayIso, opts) {
       if (!targetIso || !todayIso) return null;
-      const sTarget = String(targetIso).slice(0, 10);
-      const sToday = String(todayIso).slice(0, 10);
+      const sTarget = sfeToLocalIsoDate(targetIso);
+      const sToday = sfeToLocalIsoDate(todayIso);
       const dTarget = new Date(`${sTarget}T00:00:00`);
       const dToday = new Date(`${sToday}T00:00:00`);
       if (Number.isNaN(dTarget.getTime()) || Number.isNaN(dToday.getTime())) return null;
@@ -13121,19 +13683,6 @@
       return raw;
     }
 
-    function sfeFormatLocalIsoDate(d) {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }
-
-    function sfeParseDateSafe(raw) {
-      if (raw === null || raw === undefined || raw === '') return null;
-      if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
-      const s = String(raw).trim();
-      if (!s) return null;
-      const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s);
-      return Number.isNaN(d.getTime()) ? null : d;
-    }
-
     function sfeIsSafeRegexPattern(pattern, maxLen = 512) {
       if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > maxLen) return false;
       // Reject common nested-quantifier catastrophic backtracking shapes such as (a+)+ or (.*)*
@@ -13171,10 +13720,7 @@
         return Number.isFinite(maxLen) && maxLen > 0 && s.length > maxLen ? `${s.slice(0, maxLen)}…` : s;
       }
       if (fmt === 'date') {
-        const s = String(val).trim();
-        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-        const d = sfeParseDateSafe(s);
-        return d ? sfeFormatLocalIsoDate(d) : s.slice(0, 10);
+        return sfeToLocalIsoDate(val);
       }
       if (fmt === 'datetime') {
         const d = sfeParseDateSafe(val);
@@ -13535,9 +14081,7 @@
         const s = String(rawDate).trim();
         const style = String(spec.style || 'iso').toLowerCase();
         if (style === 'iso') {
-          if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-          const d = sfeParseDateSafe(s);
-          return d ? sfeFormatLocalIsoDate(d) : s.slice(0, 10);
+          return sfeToLocalIsoDate(s);
         }
         const d = sfeParseDateSafe(s);
         if (!d) return s;
@@ -15911,7 +16455,7 @@
       centerPane: {
         shortKey: 'cp',
         mode: 'centerPane',
-        position: 'sectionEnd',
+        position: 'betweenSections',
         sectionIndex: 0,
         chrome: 'strip',
         legacyClass: 'sfe-mod-centerpane-strip'
@@ -15958,6 +16502,7 @@
       'regionEnd',
       'beforeSection',
       'afterSection',
+      'betweenSections',
       'sectionStart',
       'sectionEnd'
     ]);
@@ -15979,7 +16524,72 @@
       if (p === 'top') return 'regionStart';
       if (p === 'bottom') return 'regionEnd';
       if (p === 'bottomOfTopSection') return 'sectionEnd';
+      if (p === 'between') return 'betweenSections';
       return SFE_VALID_POSITIONS.has(p) ? p : fallbackPos;
+    }
+
+    function sfeParseSectionGapSide(raw) {
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        return { kind: 'factor', value: Math.min(3, Math.max(0, raw)) };
+      }
+      if (typeof raw === 'string') {
+        const s = raw.trim().toLowerCase();
+        if (!s) return null;
+        if (s === 'raw' || s === 'off') return { kind: 'raw' };
+        if (s === 'none' || s === '0') return { kind: 'px', value: 0 };
+        if (s === 'tight' || s === 'quarter') return { kind: 'factor', value: 0.25 };
+        if (s === 'half' || s === 'split') return { kind: 'factor', value: 0.5 };
+        if (s === 'three-quarters' || s === 'comfy') return { kind: 'factor', value: 0.75 };
+        if (s === 'full' || s === 'match' || s === 'equal' || s === 'normal') return { kind: 'factor', value: 1 };
+        const tok = sfeLookupSpaceToken(s);
+        if (tok !== null) return { kind: 'css', value: tok };
+        if (/^\d+(?:\.\d+)?$/.test(s)) {
+          return { kind: 'factor', value: Math.min(3, Math.max(0, parseFloat(s))) };
+        }
+      }
+      return null;
+    }
+
+    function sfeNormalizeSectionGap(rawSectionGap, centerBetweenFlag) {
+      if (centerBetweenFlag === false || rawSectionGap === false) {
+        return { mode: 'raw', top: null, bottom: null };
+      }
+      const defaultSide = { kind: 'factor', value: 0.5 };
+      if (rawSectionGap === undefined || rawSectionGap === null || rawSectionGap === true) {
+        return { mode: 'auto', top: defaultSide, bottom: defaultSide };
+      }
+      if (typeof rawSectionGap === 'number' || typeof rawSectionGap === 'string') {
+        const parsed = sfeParseSectionGapSide(rawSectionGap);
+        if (parsed && parsed.kind === 'raw') return { mode: 'raw', top: null, bottom: null };
+        const side = parsed || defaultSide;
+        return { mode: 'auto', top: side, bottom: side };
+      }
+      if (typeof rawSectionGap === 'object' && !Array.isArray(rawSectionGap)) {
+        const topRaw = rawSectionGap.top ?? rawSectionGap.y;
+        const botRaw = rawSectionGap.bottom ?? rawSectionGap.y;
+        const topP = topRaw !== undefined ? sfeParseSectionGapSide(topRaw) : defaultSide;
+        const botP = botRaw !== undefined ? sfeParseSectionGapSide(botRaw) : defaultSide;
+        if ((topP && topP.kind === 'raw') || (botP && botP.kind === 'raw')) {
+          return { mode: 'raw', top: null, bottom: null };
+        }
+        return {
+          mode: 'auto',
+          top: topP || defaultSide,
+          bottom: botP || defaultSide
+        };
+      }
+      return { mode: 'auto', top: defaultSide, bottom: defaultSide };
+    }
+
+    function sfeResolveGapSidePx(sideSpec, explicitMarginCss, baseNativeGapPx) {
+      if (explicitMarginCss !== null) return sfeCssLenToPx(explicitMarginCss);
+      if (!sideSpec) return Math.max(3, Math.round(baseNativeGapPx * 0.5));
+      if (sideSpec.kind === 'px') return sideSpec.value;
+      if (sideSpec.kind === 'css') return sfeCssLenToPx(sideSpec.value);
+      if (sideSpec.kind === 'factor') {
+        return sideSpec.value === 0 ? 0 : Math.round(baseNativeGapPx * sideSpec.value);
+      }
+      return Math.max(3, Math.round(baseNativeGapPx * 0.5));
     }
 
     function sfeNormalizeSingleMount(plugin, region, rawCfg, mountKey) {
@@ -15988,14 +16598,24 @@
       if (typeof rawCfg === 'object' && rawCfg.enabled === false) return null;
       const cfg = typeof rawCfg === 'object' ? rawCfg : {};
 
-      const position = sfeNormalizePosition(cfg.position, def.position);
+      const rawChrome = typeof cfg.chrome === 'string' ? cfg.chrome.trim() : '';
+      const chrome = SFE_VALID_CHROMES.has(rawChrome) ? rawChrome : def.chrome;
+      const implicitFallbackPos =
+        region === 'centerPane' && !cfg.position
+          ? chrome === 'cardFooter'
+            ? 'sectionEnd'
+            : chrome === 'cardHeader'
+            ? 'sectionStart'
+            : 'betweenSections'
+          : def.position;
+      const position = sfeNormalizePosition(cfg.position, implicitFallbackPos);
+      const sectionGap = sfeNormalizeSectionGap(cfg.sectionGap, cfg.centerBetweenSections);
+      const centerBetweenSections = sectionGap.mode !== 'raw';
       const rawFallback = typeof cfg.fallbackPosition === 'string' ? cfg.fallbackPosition.trim() : '';
       const fallbackPosition =
         rawFallback === 'regionEnd' || rawFallback === 'none' || rawFallback === 'regionStart'
           ? rawFallback
           : 'regionStart';
-      const rawChrome = typeof cfg.chrome === 'string' ? cfg.chrome.trim() : '';
-      const chrome = SFE_VALID_CHROMES.has(rawChrome) ? rawChrome : def.chrome;
       const sectionIndex =
         typeof cfg.sectionIndex === 'number' && Number.isInteger(cfg.sectionIndex)
           ? cfg.sectionIndex
@@ -16032,6 +16652,8 @@
           collapsible,
           defaultCollapsed,
           spacing,
+          sectionGap,
+          centerBetweenSections,
           when,
           showLoading,
           resolverHash
@@ -16054,6 +16676,8 @@
         collapsible,
         defaultCollapsed,
         spacing,
+        sectionGap,
+        centerBetweenSections,
         when,
         onObject,
         resolveTarget,
@@ -16257,7 +16881,10 @@
           action: pos === 'regionStart' ? 'prepend' : 'append',
           parent: regionCol,
           refNode: null,
-          insideCard: false
+          insideCard: false,
+          betweenSections:
+            mountDesc.centerBetweenSections !== false &&
+            (mountDesc.region === 'subheader' || (pos === 'regionStart' && mountDesc.chrome !== 'card'))
         };
       }
 
@@ -16273,11 +16900,13 @@
       }
 
       let chosenSection = null;
+      let chosenIdx = -1;
       if (matchedSections.length > 0) {
         const rawIdx = hasMatch && typeof mountDesc.sectionIndex !== 'number' ? 0 : mountDesc.sectionIndex;
         const normIdx = rawIdx < 0 ? matchedSections.length + rawIdx : rawIdx;
         if (normIdx >= 0 && normIdx < matchedSections.length) {
           chosenSection = matchedSections[normIdx];
+          chosenIdx = normIdx;
         }
       }
 
@@ -16287,16 +16916,38 @@
           action: mountDesc.fallbackPosition === 'regionEnd' ? 'append' : 'prepend',
           parent: regionCol,
           refNode: null,
-          insideCard: false
+          insideCard: false,
+          betweenSections: mountDesc.centerBetweenSections !== false && mountDesc.chrome !== 'card'
+        };
+      }
+
+      if (pos === 'betweenSections') {
+        // When a column only has a single tall feed/tabset section and a Header/Highlights region sits above it,
+        // place before Section 0 so the mount centers between the Header above and Section 0 below.
+        let action = 'after';
+        if (!hasMatch && chosenIdx === 0 && candidates.length === 1) {
+          const secRect = chosenSection.getBoundingClientRect ? chosenSection.getBoundingClientRect() : null;
+          const headerAbove = secRect ? sfeFindVisualNeighborAbove(regionCol, secRect) : null;
+          if (headerAbove && secRect && secRect.height > 260) {
+            action = 'before';
+          }
+        }
+        return {
+          action,
+          parent: chosenSection.parentNode || chosenSection.parentElement || regionCol,
+          refNode: chosenSection,
+          insideCard: false,
+          betweenSections: mountDesc.centerBetweenSections !== false
         };
       }
 
       if (pos === 'beforeSection' || pos === 'afterSection') {
         return {
           action: pos === 'beforeSection' ? 'before' : 'after',
-          parent: chosenSection.parentElement || regionCol,
+          parent: chosenSection.parentNode || chosenSection.parentElement || regionCol,
           refNode: chosenSection,
-          insideCard: false
+          insideCard: false,
+          betweenSections: mountDesc.centerBetweenSections !== false
         };
       }
 
@@ -16305,29 +16956,407 @@
         action: pos === 'sectionStart' ? 'prepend' : 'append',
         parent: cardSurface || chosenSection,
         refNode: null,
-        insideCard: Boolean(cardSurface)
+        insideCard: Boolean(cardSurface),
+        betweenSections: false
       };
+    }
+
+    function sfeSyncMountSlotAttr(el, refNode, copySlot) {
+      if (!el || typeof el.setAttribute !== 'function') return;
+      if (copySlot && refNode && typeof refNode.getAttribute === 'function') {
+        const refSlot = refNode.getAttribute('slot');
+        if (refSlot) {
+          if (el.getAttribute('slot') !== refSlot) el.setAttribute('slot', refSlot);
+          return;
+        }
+      }
+      if (typeof el.hasAttribute === 'function' && el.hasAttribute('slot')) {
+        el.removeAttribute('slot');
+      }
     }
 
     function sfePlaceMountedElement(el, anchor) {
       if (!el || !anchor || !anchor.parent) return;
       if (anchor.action === 'prepend') {
-        if (el.parentElement !== anchor.parent || anchor.parent.firstElementChild !== el) {
-          anchor.parent.prepend(el);
+        sfeSyncMountSlotAttr(el, null, false);
+        if (el.parentNode !== anchor.parent || anchor.parent.firstElementChild !== el) {
+          try {
+            if (typeof anchor.parent.prepend === 'function') anchor.parent.prepend(el);
+            else anchor.parent.insertBefore(el, anchor.parent.firstChild || null);
+          } catch (_) {}
         }
-      } else if (anchor.action === 'append') {
-        if (el.parentElement !== anchor.parent || anchor.parent.lastElementChild !== el) {
-          anchor.parent.appendChild(el);
+        return;
+      }
+      if (anchor.action === 'append') {
+        sfeSyncMountSlotAttr(el, null, false);
+        if (el.parentNode !== anchor.parent || anchor.parent.lastElementChild !== el) {
+          try {
+            anchor.parent.appendChild(el);
+          } catch (_) {}
         }
-      } else if (anchor.action === 'before' && anchor.refNode) {
-        if (el.parentElement !== anchor.parent || el.nextElementSibling !== anchor.refNode) {
-          anchor.parent.insertBefore(el, anchor.refNode);
+        return;
+      }
+      if ((anchor.action === 'before' || anchor.action === 'after') && anchor.refNode) {
+        const ref = anchor.refNode;
+        const actualParent = ref.parentNode || anchor.parent;
+        if (!actualParent) return;
+        sfeSyncMountSlotAttr(el, ref, true);
+
+        const siblings = actualParent.childNodes ? Array.from(actualParent.childNodes) : [];
+        const refIdx = siblings.indexOf(ref);
+
+        if (refIdx >= 0) {
+          if (anchor.action === 'before') {
+            if (el.parentNode === actualParent && refIdx > 0 && siblings[refIdx - 1] === el) return;
+            try {
+              actualParent.insertBefore(el, ref);
+              return;
+            } catch (_) {}
+          } else {
+            if (el.parentNode === actualParent && siblings[refIdx + 1] === el) return;
+            const nextRef = siblings[refIdx + 1] || null;
+            try {
+              actualParent.insertBefore(el, nextRef);
+              return;
+            } catch (_) {}
+          }
         }
-      } else if (anchor.action === 'after' && anchor.refNode) {
-        if (el.parentElement !== anchor.parent || anchor.refNode.nextElementSibling !== el) {
-          anchor.parent.insertBefore(el, anchor.refNode.nextSibling);
+
+        // Fallback 1: Element.insertAdjacentElement handles some @lwc/synthetic-shadow slot projections
+        if (typeof ref.insertAdjacentElement === 'function') {
+          try {
+            ref.insertAdjacentElement(anchor.action === 'before' ? 'beforebegin' : 'afterend', el);
+            if (el.parentNode) return;
+          } catch (_) {}
+        }
+
+        // Fallback 2: Mount safely inside refNode itself so synthetic-shadow owner boundaries never throw
+        sfeSyncMountSlotAttr(el, null, false);
+        try {
+          if (anchor.action === 'before') {
+            if (el.parentNode !== ref || ref.firstElementChild !== el) {
+              if (typeof ref.prepend === 'function') ref.prepend(el);
+              else ref.insertBefore(el, ref.firstChild || null);
+            }
+          } else if (el.parentNode !== ref || ref.lastElementChild !== el) {
+            ref.appendChild(el);
+          }
+        } catch (_) {}
+      }
+    }
+
+    function sfeCssLenToPx(cssVal) {
+      if (!cssVal || cssVal === '0') return 0;
+      const s = String(cssVal).trim().toLowerCase();
+      const n = parseFloat(s);
+      if (!Number.isFinite(n)) return 0;
+      if (s.endsWith('rem') || s.endsWith('em')) {
+        let rootPx = 16;
+        try {
+          if (window.getComputedStyle && document.documentElement) {
+            const fs = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+            if (Number.isFinite(fs) && fs > 0) rootPx = fs;
+          }
+        } catch (_) {}
+        return Math.round(n * rootPx);
+      }
+      return Math.round(n);
+    }
+
+    function sfeGetVisualSectionBounds(rootEl) {
+      if (!rootEl || !rootEl.getBoundingClientRect) return null;
+      if (rootEl.classList && rootEl.classList.contains('sfe-mod-mount')) {
+        const inner = rootEl.firstElementChild || rootEl;
+        const r = inner.getBoundingClientRect ? inner.getBoundingClientRect() : null;
+        return r && r.width > 0 && r.height > 0 ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null;
+      }
+
+      const SURFACE_SEL =
+        '.slds-card, article.slds-card, .highlights.slds-page-header, .slds-tabs_card, .slds-tabs_default, .slds-panel, .slds-box, .forcePageBlock';
+      const surfaceRects = [];
+      const blockRects = [];
+
+      const walk = (node, depth) => {
+        if (!node || depth > 5) return;
+        if (node.nodeType === 1) {
+          if (
+            (node.classList && (node.classList.contains('sfe-mod-mount') || node.classList.contains('slds-hide'))) ||
+            (node.dataset && node.dataset.sfeModId)
+          ) {
+            return;
+          }
+          let disp = '';
+          let pos = '';
+          try {
+            if (window.getComputedStyle) {
+              const cs = window.getComputedStyle(node);
+              disp = cs ? cs.display || '' : '';
+              pos = cs ? cs.position || '' : '';
+            }
+          } catch (_) {}
+          if (disp === 'none' || pos === 'fixed' || pos === 'absolute') return;
+
+          const r = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+          const hasBox = Boolean(r && r.width > 0 && r.height > 0);
+          if (hasBox) {
+            let isSurface = false;
+            try {
+              isSurface = Boolean(node.matches && node.matches(SURFACE_SEL));
+            } catch (_) {}
+            if (isSurface) {
+              surfaceRects.push(r);
+              return;
+            }
+            if (disp !== 'inline' && disp !== 'contents') {
+              blockRects.push(r);
+            }
+          }
+          const sr = node.shadowRoot || node._sfShadowRoot;
+          if (sr) walk(sr, depth + 1);
+        }
+        for (let c = node.firstElementChild; c; c = c.nextElementSibling) {
+          walk(c, depth + 1);
+        }
+      };
+
+      walk(rootEl, 0);
+      const chosen = surfaceRects.length > 0 ? surfaceRects : blockRects;
+      if (chosen.length > 0) {
+        let top = Infinity;
+        let bottom = -Infinity;
+        let left = Infinity;
+        let right = -Infinity;
+        for (const r of chosen) {
+          if (r.top < top) top = r.top;
+          if (r.bottom > bottom) bottom = r.bottom;
+          if (r.left !== undefined && r.left < left) left = r.left;
+          if (r.right !== undefined && r.right > right) right = r.right;
+        }
+        if (bottom > top) return { top, bottom, left, right };
+      }
+
+      const fallback = rootEl.getBoundingClientRect();
+      return fallback && fallback.width > 0 && fallback.height > 0
+        ? { top: fallback.top, bottom: fallback.bottom, left: fallback.left, right: fallback.right }
+        : null;
+    }
+
+    function sfeFindVisualNeighborAbove(containerEl, refRect) {
+      if (!containerEl || !refRect || refRect.width <= 0) return null;
+      let scopeRoot = containerEl;
+      let cur = containerEl;
+      for (let i = 0; cur && i < 24; i++) {
+        if (cur.nodeType === 1 && cur.classList && (cur.classList.contains('tabContent') || cur.classList.contains('oneWorkspace'))) {
+          scopeRoot = cur;
+          break;
+        }
+        const rn = cur.getRootNode ? cur.getRootNode() : null;
+        cur = cur.parentElement || (rn && rn.host) || null;
+      }
+      if (!cur && document.body) scopeRoot = document.body;
+
+      let best = null;
+      const HEADER_CANDIDATES = 'records-highlights2, .region-subheader, .region-header, [slot="header"], [slot="subheader"]';
+      const checkRoot = (rNode) => {
+        if (!rNode || !rNode.querySelectorAll) return;
+        for (const cand of rNode.querySelectorAll(HEADER_CANDIDATES)) {
+          if (cand === containerEl || cand.contains(containerEl) || containerEl.contains(cand)) continue;
+          if (isModElementInInactiveWorkspace(cand)) continue;
+          const b = sfeGetVisualSectionBounds(cand);
+          if (!b) continue;
+          const horizOverlap =
+            b.left === undefined || refRect.left === undefined || (b.right > refRect.left + 16 && b.left < refRect.right - 16);
+          if (!horizOverlap) continue;
+          const dist = refRect.top - b.bottom;
+          if (dist >= -4 && dist <= 36) {
+            if (!best || b.bottom > best.bottom) best = b;
+          }
+        }
+      };
+
+      forEachModRoot((root) => {
+        if (scopeRoot === document.body || root === document || (root.host && scopeRoot.contains && scopeRoot.contains(root.host))) {
+          checkRoot(root);
+        }
+      });
+      return best;
+    }
+
+    function sfeFindVisualNeighborBelow(containerEl, refRect) {
+      if (!containerEl || !refRect || refRect.width <= 0) return null;
+      let best = null;
+      const COL_CANDIDATES = `${SFE_REGION_SELECTORS.centerPane}, flexipage-component2`;
+      forEachModRoot((root) => {
+        if (!root || !root.querySelectorAll) return;
+        for (const cand of root.querySelectorAll(COL_CANDIDATES)) {
+          if (cand === containerEl || cand.contains(containerEl) || containerEl.contains(cand)) continue;
+          if (isModElementInInactiveWorkspace(cand)) continue;
+          const b = sfeGetVisualSectionBounds(cand);
+          if (!b) continue;
+          const horizOverlap =
+            b.left === undefined || refRect.left === undefined || (b.right > refRect.left + 16 && b.left < refRect.right - 16);
+          if (!horizOverlap) continue;
+          const dist = b.top - refRect.bottom;
+          if (dist >= -4 && dist <= 36) {
+            if (!best || b.top < best.top) best = b;
+          }
+        }
+      });
+      return best;
+    }
+
+    function sfeBalanceInterSectionGap(wrapper, mountDesc, anchor, baseWrapperCss) {
+      if (!wrapper || !anchor || !anchor.betweenSections || !wrapper.isConnected) return false;
+      wrapper.style.cssText = baseWrapperCss;
+
+      const wrapRect = wrapper.getBoundingClientRect ? wrapper.getBoundingClientRect() : null;
+      if (!wrapRect || wrapRect.width <= 0 || wrapRect.height <= 0) return false;
+
+      const horizMatches = (b) =>
+        b &&
+        (b.left === undefined ||
+          wrapRect.left === undefined ||
+          (b.right > wrapRect.left + 16 && b.left < wrapRect.right - 16));
+
+      let prevSib = wrapper.previousElementSibling;
+      let prevBounds = null;
+      while (prevSib) {
+        const candBounds = sfeGetVisualSectionBounds(prevSib);
+        if (horizMatches(candBounds)) {
+          prevBounds = candBounds;
+          break;
+        }
+        prevSib = prevSib.previousElementSibling;
+      }
+      // If synthetic-shadow fallback placed wrapper at the start of refNode, check refNode's previous sibling
+      if (!prevBounds && anchor.refNode && wrapper.parentNode === anchor.refNode) {
+        let outerPrev = anchor.refNode.previousElementSibling;
+        while (outerPrev) {
+          const candBounds = sfeGetVisualSectionBounds(outerPrev);
+          if (horizMatches(candBounds)) {
+            prevBounds = candBounds;
+            break;
+          }
+          outerPrev = outerPrev.previousElementSibling;
         }
       }
+      if (!prevBounds) {
+        prevBounds = sfeFindVisualNeighborAbove(anchor.parent, wrapRect);
+      }
+
+      let nextSib = wrapper.nextElementSibling;
+      let nextBounds = null;
+      while (nextSib) {
+        const candBounds = sfeGetVisualSectionBounds(nextSib);
+        if (horizMatches(candBounds)) {
+          nextBounds = candBounds;
+          break;
+        }
+        nextSib = nextSib.nextElementSibling;
+      }
+      // If synthetic-shadow fallback placed wrapper at the end of refNode, check refNode's next sibling
+      if (!nextBounds && anchor.refNode && wrapper.parentNode === anchor.refNode) {
+        let outerNext = anchor.refNode.nextElementSibling;
+        while (outerNext) {
+          const candBounds = sfeGetVisualSectionBounds(outerNext);
+          if (horizMatches(candBounds)) {
+            nextBounds = candBounds;
+            outerNext = null;
+            break;
+          }
+          outerNext = outerNext.nextElementSibling;
+        }
+      }
+      if (!nextBounds && mountDesc.region === 'subheader') {
+        nextBounds = sfeFindVisualNeighborBelow(anchor.parent, wrapRect);
+      }
+
+      const mSpec = mountDesc.spacing ? sfeResolveBoxSpacingSpec(mountDesc.spacing, 'margin') : { top: null, bottom: null };
+      const pSpec = mountDesc.spacing ? sfeResolveBoxSpacingSpec(mountDesc.spacing, 'padding') : { top: null, bottom: null };
+      const basePadTopPx = pSpec.top !== null ? sfeCssLenToPx(pSpec.top) : 0;
+      const basePadBottomPx = pSpec.bottom !== null ? sfeCssLenToPx(pSpec.bottom) : 0;
+      const gapCfg = mountDesc.sectionGap || { top: { kind: 'factor', value: 0.5 }, bottom: { kind: 'factor', value: 0.5 } };
+
+      // Single-sided edge (e.g. only previous section above or only next section below)
+      if (!prevBounds || !nextBounds) {
+        if (prevBounds && !nextBounds && wrapRect.top >= prevBounds.bottom - 4) {
+          const intrinsicAbove = Math.round(wrapRect.top - prevBounds.bottom);
+          const wantTop = sfeResolveGapSidePx(gapCfg.top, mSpec.top, 12);
+          const deltaTop = Math.round(wantTop - intrinsicAbove);
+          if (mountDesc.chrome === 'strip' && deltaTop > 0) {
+            wrapper.style.paddingTop = `${basePadTopPx + deltaTop}px`;
+          } else if (deltaTop !== 0) {
+            wrapper.style.marginTop = `${deltaTop}px`;
+          }
+        } else if (!prevBounds && nextBounds && nextBounds.top >= wrapRect.bottom - 4) {
+          const intrinsicBelow = Math.round(nextBounds.top - wrapRect.bottom);
+          const wantBottom = sfeResolveGapSidePx(gapCfg.bottom, mSpec.bottom, 12);
+          const deltaBottom = Math.round(wantBottom - intrinsicBelow);
+          if (mountDesc.chrome === 'strip' && deltaBottom > 0) {
+            wrapper.style.paddingBottom = `${basePadBottomPx + deltaBottom}px`;
+          } else if (deltaBottom !== 0) {
+            wrapper.style.marginBottom = `${deltaBottom}px`;
+          }
+        }
+        return false;
+      }
+
+      // Guard non-stacked / non-layout mock coordinates
+      if (
+        prevBounds.top >= nextBounds.top ||
+        wrapRect.top < prevBounds.bottom - 4 ||
+        nextBounds.top < wrapRect.bottom - 4
+      ) {
+        const fbTopPx = sfeResolveGapSidePx(gapCfg.top, mSpec.top, 12);
+        const fbBotPx = sfeResolveGapSidePx(gapCfg.bottom, mSpec.bottom, 12);
+        if (mSpec.top === null) wrapper.style.marginTop = `${fbTopPx}px`;
+        if (mSpec.bottom === null) wrapper.style.marginBottom = `${fbBotPx}px`;
+        return false;
+      }
+
+      const intrinsicAbove = Math.max(0, Math.round(wrapRect.top - prevBounds.bottom));
+      const intrinsicBelow = Math.max(0, Math.round(nextBounds.top - wrapRect.bottom));
+      const nativeGap = Math.max(intrinsicAbove, intrinsicBelow);
+      const baseNativeGapPx = nativeGap > 0 ? Math.min(28, nativeGap) : 12;
+
+      const targetTopPx = sfeResolveGapSidePx(gapCfg.top, mSpec.top, baseNativeGapPx);
+      const targetBottomPx = sfeResolveGapSidePx(gapCfg.bottom, mSpec.bottom, baseNativeGapPx);
+
+      const deltaTop = Math.round(targetTopPx - intrinsicAbove);
+      const deltaBottom = Math.round(targetBottomPx - intrinsicBelow);
+
+      if (mountDesc.chrome === 'strip') {
+        if (deltaTop > 0) {
+          wrapper.style.paddingTop = `${basePadTopPx + deltaTop}px`;
+        } else if (deltaTop < 0) {
+          wrapper.style.marginTop = `${deltaTop}px`;
+        }
+        if (deltaBottom > 0) {
+          wrapper.style.paddingBottom = `${basePadBottomPx + deltaBottom}px`;
+        } else if (deltaBottom < 0) {
+          wrapper.style.marginBottom = `${deltaBottom}px`;
+        }
+      } else {
+        if (deltaTop !== 0) wrapper.style.marginTop = `${deltaTop}px`;
+        if (deltaBottom !== 0) wrapper.style.marginBottom = `${deltaBottom}px`;
+        // Compensate if block margin-collapse absorbed part of a positive margin
+        const afterWrap = wrapper.getBoundingClientRect();
+        if (deltaTop > 0 && afterWrap) {
+          const actualTop = Math.round(afterWrap.top - prevBounds.bottom);
+          if (actualTop < targetTopPx) {
+            wrapper.style.marginTop = `${deltaTop + (targetTopPx - actualTop)}px`;
+          }
+        }
+        const afterNext = nextSib ? sfeGetVisualSectionBounds(nextSib) : nextBounds;
+        const afterWrap2 = wrapper.getBoundingClientRect();
+        if (deltaBottom > 0 && afterWrap2 && afterNext) {
+          const actualBottom = Math.round(afterNext.top - afterWrap2.bottom);
+          if (actualBottom < targetBottomPx) {
+            wrapper.style.marginBottom = `${deltaBottom + (targetBottomPx - actualBottom)}px`;
+          }
+        }
+      }
+      return true;
     }
 
     function sfeBuildMountWrapperCss(mountDesc, anchor, isInferred) {
@@ -16335,30 +17364,33 @@
       const pos = mountDesc.position;
       const region = mountDesc.region;
       const insideCard = Boolean(anchor && anchor.insideCard);
+      const betweenSections = Boolean(anchor && anchor.betweenSections);
 
       let mTop = '0';
       let mRight = '0';
       let mBottom = '0';
       let mLeft = '0';
 
-      if (region === 'highlightsPanel') {
-        mTop = '0.5rem';
-      } else if (region === 'recordBanner') {
-        mBottom = '0.5rem';
-      } else if (chrome === 'card') {
-        if (pos === 'sectionEnd' || pos === 'afterSection') mTop = '0.5rem';
-        if (pos === 'regionStart' || pos === 'beforeSection' || pos === 'afterSection') mBottom = '0.75rem';
-      } else if (chrome === 'subtle') {
-        if (pos === 'sectionEnd' || pos === 'afterSection') mTop = '0.4rem';
-        if (pos === 'regionStart' || pos === 'beforeSection' || pos === 'afterSection') mBottom = '0.5rem';
-      } else if (chrome === 'cardFooter') {
-        mTop = insideCard ? '0.5rem' : '0.35rem';
-      } else if (chrome === 'cardHeader') {
-        mBottom = '0.5rem';
-      } else {
-        // strip
-        if (pos === 'regionStart' || pos === 'beforeSection') mBottom = '0.5rem';
-        else mTop = '0.35rem';
+      if (!betweenSections) {
+        if (region === 'highlightsPanel') {
+          mTop = '0.5rem';
+        } else if (region === 'recordBanner') {
+          mBottom = '0.5rem';
+        } else if (chrome === 'card') {
+          if (pos === 'sectionEnd' || pos === 'afterSection') mTop = '0.5rem';
+          if (pos === 'regionStart' || pos === 'beforeSection' || pos === 'afterSection') mBottom = '0.75rem';
+        } else if (chrome === 'subtle') {
+          if (pos === 'sectionEnd' || pos === 'afterSection') mTop = '0.4rem';
+          if (pos === 'regionStart' || pos === 'beforeSection' || pos === 'afterSection') mBottom = '0.5rem';
+        } else if (chrome === 'cardFooter') {
+          mTop = insideCard ? '0.5rem' : '0.35rem';
+        } else if (chrome === 'cardHeader') {
+          mBottom = '0.5rem';
+        } else {
+          // strip
+          if (pos === 'regionStart' || pos === 'beforeSection') mBottom = '0.5rem';
+          else mTop = '0.35rem';
+        }
       }
 
       let pTop = '0';
@@ -16415,9 +17447,11 @@
       if (mountDesc.spacing) {
         const mSpec = sfeResolveBoxSpacingSpec(mountDesc.spacing, 'margin');
         const pSpec = sfeResolveBoxSpacingSpec(mountDesc.spacing, 'padding');
-        if (mSpec.top !== null) mTop = mSpec.top;
+        if (!betweenSections) {
+          if (mSpec.top !== null) mTop = mSpec.top;
+          if (mSpec.bottom !== null) mBottom = mSpec.bottom;
+        }
         if (mSpec.right !== null) mRight = mSpec.right;
-        if (mSpec.bottom !== null) mBottom = mSpec.bottom;
         if (mSpec.left !== null) mLeft = mSpec.left;
         if (pSpec.top !== null) pTop = pSpec.top;
         if (pSpec.right !== null) pRight = pSpec.right;
@@ -16742,13 +17776,15 @@
       wrapper.dataset.sfeContextId = contextId;
 
       const wrapperCss = sfeBuildMountWrapperCss(mountDesc, anchor, resolvedIsInferred);
-      const stamp = `${mountDesc.configSig}|${anchor.insideCard ? 'in1' : 'in0'}|${contextId}|${resolvedTargetId}|${
-        resolvedSourceLabel || ''
-      }|${rendered.stateSig}|${tData && tData._meta ? tData._meta.cachedAt : ''}|${tErr ? tErr.message : ''}|${
-        rendered.iconBg
-      }|${rendered.iconImgUrl}`;
+      const stamp = `${mountDesc.configSig}|${anchor.action}|${anchor.insideCard ? 'in1' : 'in0'}|${
+        anchor.betweenSections ? 'bw1' : 'bw0'
+      }|${contextId}|${resolvedTargetId}|${resolvedSourceLabel || ''}|${rendered.stateSig}|${
+        tData && tData._meta ? tData._meta.cachedAt : ''
+      }|${tErr ? tErr.message : ''}|${rendered.iconBg}|${rendered.iconImgUrl}`;
 
+      const prevParent = wrapper.parentNode;
       sfePlaceMountedElement(wrapper, anchor);
+      const movedParent = wrapper.parentNode !== prevParent;
       modVisibleMounts.set(visKey, wrapper);
 
       if (wrapper.dataset.sfeStamp !== stamp) {
@@ -16756,6 +17792,15 @@
         wrapper.style.cssText = wrapperCss;
         wrapper.innerHTML = rendered.html;
         bindModContainerEvents(wrapper);
+        if (anchor.betweenSections) {
+          const balanced = sfeBalanceInterSectionGap(wrapper, mountDesc, anchor, wrapperCss);
+          wrapper.dataset.sfeGapBalanced = balanced ? '1' : '0';
+        } else {
+          delete wrapper.dataset.sfeGapBalanced;
+        }
+      } else if (anchor.betweenSections && (movedParent || wrapper.dataset.sfeGapBalanced !== '1')) {
+        const balanced = sfeBalanceInterSectionGap(wrapper, mountDesc, anchor, wrapperCss);
+        wrapper.dataset.sfeGapBalanced = balanced ? '1' : '0';
       }
     }
 
@@ -16982,6 +18027,17 @@
       if (!token || !context) {
         scheduleModDomScan(350);
         return;
+      }
+
+      for (const mod of activeMods) {
+        if (sfePluginUsesCaseArticles(mod).length > 0) {
+          const activeCaseId = readContextRecordIdByPrefix(document.body, '500');
+          if (activeCaseId) {
+            sfeHarvestCaseArticlesFromDom(activeCaseId);
+            sfeInvalidateCaseArticlePluginsIfDrifted(activeCaseId);
+          }
+          break;
+        }
       }
 
       for (const mod of activeMods) {
@@ -17970,6 +19026,8 @@
       if (!attached) throw lastErr || new Error('Failed to attach Knowledge article');
 
       markKbAttachedToCase(caseId, meta);
+      sfeRecordCaseArticleHit(caseId, meta.knowledgeArticleId || meta.kavId);
+      sfeInvalidateCaseArticlePluginsIfDrifted(caseId);
       scheduleKbUiRefresh(40);
       const label = meta.articleNumber ? `#${meta.articleNumber}` : (meta.title || meta.kavId);
       showToast(`Attached ${label} to Case`);
